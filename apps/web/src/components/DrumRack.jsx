@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { dawEngine } from '../audio/dawEngine';
 
 const PADS = [
@@ -15,13 +15,35 @@ const PADS = [
 export const DrumRack = ({ onSendDrumPattern, zoom = 50 }) => {
   const [activePadId, setActivePadId] = useState(null);
 
-  const triggerPad = async (pad) => {
+  const triggerPad = useCallback(async (pad) => {
+    if (!pad) return;
     setActivePadId(pad.id);
-    await dawEngine.previewDrumPad(pad.id);
+    if (typeof dawEngine.previewDrumPad === 'function') {
+      await dawEngine.previewDrumPad(pad.id);
+    } else if (typeof dawEngine.previewSemitone === 'function') {
+      dawEngine.previewSemitone(-12, 0.14);
+    }
     setTimeout(() => {
       setActivePadId((prev) => (prev === pad.id ? null : prev));
-    }, 140);
-  };
+    }, 130);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.repeat) return;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target?.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      const pad = PADS.find((p) => p.keyHint === e.key);
+      if (pad) {
+        e.preventDefault();
+        triggerPad(pad);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [triggerPad]);
 
   const handleSendBeatLoop = () => {
     if (typeof onSendDrumPattern !== 'function') return;
@@ -54,31 +76,32 @@ export const DrumRack = ({ onSendDrumPattern, zoom = 50 }) => {
     <div
       style={{
         height: '100%',
-        padding: '8px 12px',
-        background: '#120b1d',
-        color: '#f5eaff',
+        padding: '8px 10px',
+        background: '#0f0919',
+        color: '#f4ecff',
         display: 'flex',
         flexDirection: 'column',
         gap: '8px',
         boxSizing: 'border-box'
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
-        <span style={{ color: '#e9d5ff', fontWeight: 'bold' }}>
-          Drum Rack Sintetizado (sin carpeta de audio)
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px' }}>
+        <span style={{ color: '#b7a5d9', fontWeight: 600 }}>
+          Pads (Clic o teclas 1–8)
         </span>
         {onSendDrumPattern && (
           <button
             type="button"
             onClick={handleSendBeatLoop}
             style={{
-              background: '#7c3aed',
+              height: '24px',
+              background: '#7e22ce',
               color: '#fff',
-              border: 'none',
+              border: '1px solid rgba(192, 132, 252, 0.45)',
               borderRadius: '4px',
-              padding: '3px 10px',
+              padding: '0 10px',
               cursor: 'pointer',
-              fontWeight: 'bold',
+              fontWeight: 700,
               fontSize: '11px'
             }}
           >
@@ -90,9 +113,10 @@ export const DrumRack = ({ onSendDrumPattern, zoom = 50 }) => {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(4, minmax(110px, 1fr))',
-          gap: '8px',
-          flex: 1
+          gridTemplateColumns: 'repeat(4, minmax(95px, 1fr))',
+          gap: '7px',
+          flex: 1,
+          minHeight: 0
         }}
       >
         {PADS.map((pad) => {
@@ -103,22 +127,23 @@ export const DrumRack = ({ onSendDrumPattern, zoom = 50 }) => {
               type="button"
               onMouseDown={() => triggerPad(pad)}
               style={{
-                background: isActive ? '#9333ea' : '#1e1330',
-                border: isActive ? '1px solid #f3e8ff' : '1px solid rgba(168, 85, 247, 0.35)',
+                background: isActive ? '#9333ea' : '#170e26',
+                border: isActive ? '1px solid #f3e8ff' : '1px solid rgba(168, 85, 247, 0.25)',
                 borderRadius: '6px',
-                color: '#faf5ff',
+                color: '#f4ecff',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '2px',
                 cursor: 'pointer',
-                fontWeight: 'bold',
-                fontSize: '12px'
+                fontWeight: 700,
+                fontSize: '11px',
+                transition: 'background 90ms ease, border-color 90ms ease'
               }}
             >
               <span>{pad.label}</span>
-              <span style={{ fontSize: '10px', color: '#d8b4fe' }}>Pad {pad.keyHint}</span>
+              <span style={{ fontSize: '10px', color: '#c084fc' }}>Tecla {pad.keyHint}</span>
             </button>
           );
         })}

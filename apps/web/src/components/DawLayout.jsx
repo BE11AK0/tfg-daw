@@ -78,7 +78,6 @@ export const DawLayout = () => {
   const [draggingClip, setDraggingClip] = useState(null);
   const [resizingClip, setResizingClip] = useState(null);
 
-  // Tamaños ajustables de cajones (como en un DAW)
   const [sidebarWidth, setSidebarWidth] = useState(260);
   const [bottomPanelHeight, setBottomPanelHeight] = useState(260);
   const [trackHeaderWidth, setTrackHeaderWidth] = useState(170);
@@ -143,14 +142,56 @@ export const DawLayout = () => {
   }, [tracks, selectedClipId]);
 
   const handleUpdateSelectedClipNotes = (nextNotes) => {
-    if (!selectedClipEntry) return;
+    const safeNotes = Array.isArray(nextNotes) ? nextNotes : [];
+
+    if (!selectedClipEntry) {
+      const targetTrack =
+        tracksRef.current.find((t) => t.id === 2 || t.name.toLowerCase().includes('synth')) ||
+        tracksRef.current[0];
+      if (!targetTrack) return;
+
+      const maxEnd = safeNotes.reduce(
+        (acc, n) => Math.max(acc, (n.start || 0) + (n.duration || zoom)),
+        zoom * 4
+      );
+      const autoClipId = Date.now();
+      const autoClip = {
+        id: autoClipId,
+        name: 'Clip MIDI',
+        start: 0,
+        width: Math.max(zoom * 4, maxEnd),
+        clipOffset: 0,
+        audioBuffer: null,
+        notes: safeNotes
+      };
+
+      setTracks((prevTracks) =>
+        prevTracks.map((t) =>
+          t.id === targetTrack.id ? { ...t, clips: [...t.clips, autoClip] } : t
+        )
+      );
+      setSelectedClipId(autoClipId);
+      return;
+    }
+
+    const maxNoteEnd = safeNotes.reduce(
+      (acc, n) => Math.max(acc, (n.start || 0) + (n.duration || 0)),
+      0
+    );
+
     setTracks((prevTracks) =>
       prevTracks.map((t) => {
         if (t.id !== selectedClipEntry.trackId) return t;
         return {
           ...t,
           clips: t.clips.map((c) =>
-            c.id === selectedClipEntry.clip.id ? { ...c, notes: nextNotes } : c
+            c.id === selectedClipEntry.clip.id
+              ? {
+                  ...c,
+                  notes: safeNotes,
+                  width: Math.max(c.width, maxNoteEnd)
+                }
+              : c
           )
         };
       })
@@ -309,10 +350,6 @@ export const DawLayout = () => {
 
   const playClickSound = (ctx) => {
     dawEngine.playClickSound(ctx);
-  };
-
-  const playSynthNote = (ctx, semitone, durationSec, track, analyser) => {
-    dawEngine.playSynthNote(ctx, semitone, durationSec, track, analyser);
   };
 
   const stopPlayback = () => {
@@ -1147,7 +1184,7 @@ export const DawLayout = () => {
           flexDirection: 'column',
           height: `${bottomPanelHeight}px`,
           minHeight: `${bottomPanelHeight}px`,
-          background: 'var(--bg-panel)',
+          background: 'var(--bg-surface)',
           boxSizing: 'border-box',
           overflow: 'hidden'
         }}
