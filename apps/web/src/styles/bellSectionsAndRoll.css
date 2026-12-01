@@ -1,0 +1,144 @@
+.bell-section-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: rgba(24, 15, 42, 0.92);
+  border-bottom: 1px solid rgba(168, 85, 247, 0.28);
+}
+
+.bell-section-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.bell-section-title {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: #c084fc;
+  font-weight: 700;
+}
+
+.bell-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: #e9d5ff;
+}
+
+.bell-inline-field input[type="number"] {
+  width: 56px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  background: #140b24;
+  color: #f5f3ff;
+}
+
+.bell-section-track {
+  position: relative;
+  height: 28px;
+  min-width: 100%;
+  border-radius: 8px;
+  background: rgba(88, 28, 135, 0.22);
+}
+
+.bell-section-chip {
+  position: absolute;
+  top: 2px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(126, 34, 206, 0.65);
+  border: 1px solid rgba(216, 180, 254, 0.45);
+  color: #fff;
+  font-size: 0.76rem;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.bell-section-chip.is-active {
+  background: #9333ea;
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.55);
+}
+
+.bell-section-chip-actions {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.bell-section-chip-actions button {
+  padding: 0 5px;
+  border: none;
+  border-radius: 4px;
+  background: rgba(15, 8, 28, 0.55);
+  color: #f3e8ff;
+  cursor: pointer;
+}
+
+.bell-pr-toolbar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  margin-bottom: 8px;
+  border-radius: 999px;
+  background: rgba(26, 15, 46, 0.95);
+  border: 1px solid rgba(168, 85, 247, 0.4);
+  box-shadow: 0 8px 24px rgba(10, 4, 22, 0.55);
+}
+
+.bell-pr-tool-group,
+.bell-pr-quantize-group,
+.bell-pr-velocity-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bell-pr-tool-btn,
+.bell-btn-purple,
+.bell-btn-purple-sm {
+  border: 1px solid rgba(216, 180, 254, 0.35);
+  background: rgba(88, 28, 135, 0.45);
+  color: #f5f3ff;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.bell-pr-tool-btn {
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
+.bell-pr-tool-btn.is-active,
+.bell-btn-purple:hover,
+.bell-btn-purple-sm:hover {
+  background: #9333ea;
+}
+
+.bell-btn-purple {
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.bell-btn-purple-sm {
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.bell-pr-divider {
+  width: 1px;
+  height: 18px;
+  background: rgba(192, 132, 252, 0.25);
+}

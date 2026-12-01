@@ -46,14 +46,24 @@ function isBlackSemitone(semitone) {
 function isInScale(semitone, scaleKey) {
   const allowed = SCALES[scaleKey];
   if (!allowed) return true;
-  const pitchClass = ((60 + semitone) % 12 + 12) % 12;
+  const pitchClass = (((60 + semitone) % 12) + 12) % 12;
   return allowed.includes(pitchClass);
+}
+
+function velocityToPreviewGain(velocity = 85) {
+  const clamped = Math.max(1, Math.min(100, Number(velocity) || 85));
+  return Math.pow(clamped / 100, 1.4);
 }
 
 export const PianoRoll = ({
   bpm = 120,
   zoom = 50,
   playheadPosition = 0,
+  tool = 'pencil',
+  quantizeBeats,
+  defaultVelocity = 85,
+  selectedNoteId: externalSelectedNoteId,
+  onSelectNote,
   notes: externalNotes,
   onChangeNotes,
   onUpdatePlayhead,
@@ -64,11 +74,11 @@ export const PianoRoll = ({
   const scrollContainerRef = useRef(null);
   const gridRef = useRef(null);
   const [localNotes, setLocalNotes] = useState([]);
-  const [stepBeats, setStepBeats] = useState(0.25);
+  const [stepBeats, setStepBeats] = useState(quantizeBeats || 0.25);
   const [scaleKey, setScaleKey] = useState('c_major');
   const [octaveOffset, setOctaveOffset] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
-  const [selectedNoteId, setSelectedNoteId] = useState(null);
+  const [internalSelectedNoteId, setInternalSelectedNoteId] = useState(null);
   const [clipboardNotes, setClipboardNotes] = useState([]);
   const [pasteCount, setPasteCount] = useState(0);
   const [activeKeyboardSemitone, setActiveKeyboardSemitone] = useState(null);
@@ -77,6 +87,27 @@ export const PianoRoll = ({
   const recordStartTimeRef = useRef(null);
   const recordCursorPxRef = useRef(0);
   const notesRef = useRef([]);
+
+  useEffect(() => {
+    if (typeof quantizeBeats === 'number' && quantizeBeats > 0) {
+      setStepBeats(quantizeBeats);
+    }
+  }, [quantizeBeats]);
+
+  const selectedNoteId =
+    externalSelectedNoteId !== undefined ? externalSelectedNoteId : internalSelectedNoteId;
+
+  const setSelectedNoteId = useCallback(
+    (idOrUpdater) => {
+      const nextId =
+        typeof idOrUpdater === 'function' ? idOrUpdater(selectedNoteId) : idOrUpdater;
+      setInternalSelectedNoteId(nextId);
+      if (typeof onSelectNote === 'function') {
+        onSelectNote(nextId);
+      }
+    },
+    [selectedNoteId, onSelectNote]
+  );
 
   const isControlled = Array.isArray(externalNotes) && typeof onChangeNotes === 'function';
   const notes = isControlled ? externalNotes : localNotes;
@@ -94,6 +125,11 @@ export const PianoRoll = ({
     [isControlled, onChangeNotes]
   );
 
+  const previewNoteWithVelocity = useCallback((semitone, durationSec = 0.25, velocity = 85) => {
+    const gainVal = velocityToPreviewGain(velocity);
+    dawEngine.previewSemitone(semitone, durationSec, gainVal);
+  }, []);
+
   // Centrar vista inicial en C4 (semitone 0) para que las notas se vean al instante
   useEffect(() => {
     if (!scrollContainerRef.current) return;
@@ -101,8 +137,9 @@ export const PianoRoll = ({
     scrollContainerRef.current.scrollTop = Math.max(0, c4RowIndex * rowHeight);
   }, [rowHeight]);
 
+  const activeStepBeats = typeof quantizeBeats === 'number' && quantizeBeats > 0 ? quantizeBeats : stepBeats;
   const pixelsPerBeat = zoom;
-  const stepPx = Math.max(6, stepBeats * pixelsPerBeat);
+  const stepPx = Math.max(6, activeStepBeats * pixelsPerBeat);
   const maxGridPx = totalBeats * pixelsPerBeat;
 
   const semitones = useMemo(() => {
@@ -147,13 +184,26 @@ export const PianoRoll = ({
         id: newId,
         semitone: safeSemi,
         start: Math.min(startPx, Math.max(0, maxGridPx - durPx)),
-        duration: Math.min(durPx, Math.max(stepPx, maxGridPx - startPx))
+        duration: Math.min(durPx, Math.max(stepPx, maxGridPx - startPx)),
+        velocity: defaultVelocity
       };
 
       commitNotes((prev) => [...prev, createdNote]);
       setSelectedNoteId(newId);
     },
-    [clampSemitone, stepPx, pixelsPerBeat, playheadPosition, isRecording, bpm, snapPx, maxGridPx, commitNotes]
+    [
+      clampSemitone,
+      stepPx,
+      pixelsPerBeat,
+      playheadPosition,
+      isRecording,
+      bpm,
+      snapPx,
+      maxGridPx,
+      defaultVelocity,
+      commitNotes,
+      setSelectedNoteId
+    ]
   );
 
   const toggleRecording = () => {
@@ -173,7 +223,7 @@ export const PianoRoll = ({
     if (!selectedNoteId) return;
     commitNotes((prev) => prev.filter((n) => n.id !== selectedNoteId));
     setSelectedNoteId(null);
-  }, [selectedNoteId, commitNotes]);
+  }, [selectedNoteId, commitNotes, setSelectedNoteId]);
 
   const copySelectedNote = useCallback(() => {
     const target = notes.find((n) => n.id === selectedNoteId) || notes[notes.length - 1];
@@ -182,12 +232,13 @@ export const PianoRoll = ({
       {
         semitone: target.semitone,
         start: target.start,
-        duration: target.duration
+        duration: target.duration,
+        velocity: target.velocity ?? defaultVelocity
       }
     ]);
     setPasteCount(0);
-    dawEngine.previewSemitone(target.semitone, 0.16);
-  }, [notes, selectedNoteId]);
+    previewNoteWithVelocity(target.semitone, 0.16, target.velocity ?? defaultVelocity);
+  }, [notes, selectedNoteId, defaultVelocity, previewNoteWithVelocity]);
 
   const pasteClipboardNotes = useCallback(() => {
     if (!clipboardNotes || clipboardNotes.length === 0) return;
@@ -210,22 +261,37 @@ export const PianoRoll = ({
         id,
         semitone: n.semitone,
         start,
-        duration
+        duration,
+        velocity: n.velocity ?? defaultVelocity
       };
     });
 
-    dawEngine.previewSemitone(created[0].semitone, 0.25);
+    previewNoteWithVelocity(created[0].semitone, 0.25, created[0].velocity);
     setPasteCount(nextPasteIndex);
     commitNotes((prev) => [...prev, ...created]);
     if (firstNewId) setSelectedNoteId(firstNewId);
-  }, [clipboardNotes, maxGridPx, pasteCount, playheadPosition, snapPx, stepPx, commitNotes]);
+  }, [
+    clipboardNotes,
+    maxGridPx,
+    pasteCount,
+    playheadPosition,
+    snapPx,
+    stepPx,
+    defaultVelocity,
+    previewNoteWithVelocity,
+    commitNotes,
+    setSelectedNoteId
+  ]);
 
   const handleQuantizeAll = () => {
     commitNotes((prev) =>
       prev.map((n) => {
         const qStart = snapPx(n.start);
-        const qDur = Math.max(stepPx, Math.min(maxGridPx - qStart, Math.round(n.duration / stepPx) * stepPx));
-        return { ...n, start: qStart, duration: qDur };
+        const qDur = Math.max(
+          stepPx,
+          Math.min(maxGridPx - qStart, Math.round(n.duration / stepPx) * stepPx)
+        );
+        return { ...n, start: qStart, duration: qDur, velocity: n.velocity ?? defaultVelocity };
       })
     );
   };
@@ -239,9 +305,10 @@ export const PianoRoll = ({
       id: `chord-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       semitone: semi,
       start: startPx,
-      duration: durPx
+      duration: durPx,
+      velocity: defaultVelocity
     }));
-    dawEngine.previewSemitone(baseSemi, 0.35);
+    previewNoteWithVelocity(baseSemi, 0.35, defaultVelocity);
     commitNotes((prev) => [...prev, ...created]);
     if (created[0]) setSelectedNoteId(created[0].id);
   };
@@ -297,7 +364,7 @@ export const PianoRoll = ({
         e.preventDefault();
         const semi = clampSemitone(BASE_KEY_OFFSETS[key] + octaveOffset);
         setActiveKeyboardSemitone(semi);
-        dawEngine.previewSemitone(semi, 0.32);
+        previewNoteWithVelocity(semi, 0.32, defaultVelocity);
         if (isRecording) {
           recordNoteFromLiveInput(semi);
         }
@@ -323,6 +390,8 @@ export const PianoRoll = ({
     deleteSelectedNote,
     octaveOffset,
     clampSemitone,
+    defaultVelocity,
+    previewNoteWithVelocity,
     isRecording,
     recordNoteFromLiveInput
   ]);
@@ -334,6 +403,15 @@ export const PianoRoll = ({
       const dx = e.clientX - dragState.startX;
       const dy = e.clientY - dragState.startY;
       const deltaRows = Math.round(dy / rowHeight);
+
+      if (dragState.mode === 'velocity') {
+        const deltaVel = Math.round(-dy * 0.8);
+        const nextVel = Math.max(5, Math.min(100, dragState.initialVelocity + deltaVel));
+        commitNotes((prev) =>
+          prev.map((n) => (n.id === dragState.noteId ? { ...n, velocity: nextVel } : n))
+        );
+        return;
+      }
 
       if (dragState.mode === 'move') {
         const nextStart = snapPx(dragState.initialStart + dx);
@@ -391,15 +469,27 @@ export const PianoRoll = ({
 
     const startPx = snapPx(x);
     const existing = notes.find(
-      (n) =>
-        n.semitone === semitone &&
-        startPx >= n.start &&
-        startPx < n.start + n.duration
+      (n) => n.semitone === semitone && startPx >= n.start && startPx < n.start + n.duration
     );
 
     if (existing) {
       setSelectedNoteId(existing.id);
-      dawEngine.previewSemitone(existing.semitone, 0.25);
+      if (tool === 'erase') {
+        commitNotes((prev) => prev.filter((n) => n.id !== existing.id));
+        return;
+      }
+      if (tool === 'velocity') {
+        previewNoteWithVelocity(existing.semitone, 0.2, existing.velocity ?? defaultVelocity);
+        setDragState({
+          mode: 'velocity',
+          noteId: existing.id,
+          startX: e.clientX,
+          startY: e.clientY,
+          initialVelocity: existing.velocity ?? defaultVelocity
+        });
+        return;
+      }
+      previewNoteWithVelocity(existing.semitone, 0.25, existing.velocity ?? defaultVelocity);
       setDragState({
         mode: 'move',
         noteId: existing.id,
@@ -411,16 +501,22 @@ export const PianoRoll = ({
       return;
     }
 
+    if (tool !== 'pencil') {
+      setSelectedNoteId(null);
+      return;
+    }
+
     const defaultDur = Math.max(stepPx, Math.round((pixelsPerBeat * 0.5) / stepPx) * stepPx);
     const clampedStart = Math.min(startPx, Math.max(0, maxGridPx - defaultDur));
     const newNote = {
       id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       semitone,
       start: clampedStart,
-      duration: Math.min(defaultDur, Math.max(stepPx, maxGridPx - clampedStart))
+      duration: Math.min(defaultDur, Math.max(stepPx, maxGridPx - clampedStart)),
+      velocity: defaultVelocity
     };
 
-    dawEngine.previewSemitone(newNote.semitone, 0.25);
+    previewNoteWithVelocity(newNote.semitone, 0.25, newNote.velocity);
     setSelectedNoteId(newNote.id);
     commitNotes((prev) => [...prev, newNote]);
     setDragState({
@@ -446,21 +542,33 @@ export const PianoRoll = ({
       name: 'Patrón Piano Roll',
       start: 0,
       width: Math.max(pixelsPerBeat * 2, maxEnd),
-      notes: notes.map(({ id, semitone, start, duration }) => ({
+      notes: notes.map(({ id, semitone, start, duration, velocity }) => ({
         id: id || `note-${semitone}-${start}`,
         semitone,
         start,
-        duration
+        duration,
+        velocity: velocity ?? defaultVelocity
       }))
     });
   };
 
   const gridWidth = maxGridPx;
   const gridHeight = semitones.length * rowHeight;
-  const octaveLabel = octaveOffset === 0 ? 'Oct 0 (C4)' : `${octaveOffset > 0 ? '+' : ''}${octaveOffset / 12} Oct (${semitoneToLabel(octaveOffset)})`;
+  const octaveLabel =
+    octaveOffset === 0
+      ? 'Oct 0 (C4)'
+      : `${octaveOffset > 0 ? '+' : ''}${octaveOffset / 12} Oct (${semitoneToLabel(octaveOffset)})`;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#0f0919', color: '#f4ecff' }}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100%',
+        background: '#0f0919',
+        color: '#f4ecff'
+      }}
+    >
       <div
         style={{
           display: 'flex',
@@ -479,7 +587,9 @@ export const PianoRoll = ({
           style={{
             background: isRecording ? '#9333ea' : '#24153d',
             color: '#ffffff',
-            border: isRecording ? '1px solid #f3e8ff' : '1px solid rgba(192, 132, 252, 0.45)',
+            border: isRecording
+              ? '1px solid #f3e8ff'
+              : '1px solid rgba(192, 132, 252, 0.45)',
             borderRadius: '4px',
             padding: '3px 9px',
             cursor: 'pointer',
@@ -507,13 +617,21 @@ export const PianoRoll = ({
         <label style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#b7a5d9' }}>
           Rejilla:
           <select
-            value={stepBeats}
+            value={activeStepBeats}
             onChange={(e) => setStepBeats(Number(e.target.value))}
-            style={{ background: '#1d1230', color: '#f4ecff', border: '1px solid rgba(168, 85, 247, 0.35)', borderRadius: '4px', padding: '2px 6px', fontSize: '11px' }}
+            style={{
+              background: '#1d1230',
+              color: '#f4ecff',
+              border: '1px solid rgba(168, 85, 247, 0.35)',
+              borderRadius: '4px',
+              padding: '2px 6px',
+              fontSize: '11px'
+            }}
           >
             <option value={1}>1/4 (Beat)</option>
             <option value={0.5}>1/8 (Corchea)</option>
             <option value={0.25}>1/16 (Semicorchea)</option>
+            <option value={0.125}>1/32 (Fusa)</option>
           </select>
         </label>
 
@@ -522,7 +640,14 @@ export const PianoRoll = ({
           <select
             value={scaleKey}
             onChange={(e) => setScaleKey(e.target.value)}
-            style={{ background: '#1d1230', color: '#f4ecff', border: '1px solid rgba(168, 85, 247, 0.35)', borderRadius: '4px', padding: '2px 6px', fontSize: '11px' }}
+            style={{
+              background: '#1d1230',
+              color: '#f4ecff',
+              border: '1px solid rgba(168, 85, 247, 0.35)',
+              borderRadius: '4px',
+              padding: '2px 6px',
+              fontSize: '11px'
+            }}
           >
             <option value="c_major">Do Mayor</option>
             <option value="a_minor">La Menor</option>
@@ -534,7 +659,15 @@ export const PianoRoll = ({
         <button
           type="button"
           onClick={handleInsertTriadChord}
-          style={{ background: '#1d1230', color: '#e9d5ff', border: '1px solid rgba(168, 85, 247, 0.35)', borderRadius: '4px', padding: '3px 8px', cursor: 'pointer', fontSize: '11px' }}
+          style={{
+            background: '#1d1230',
+            color: '#e9d5ff',
+            border: '1px solid rgba(168, 85, 247, 0.35)',
+            borderRadius: '4px',
+            padding: '3px 8px',
+            cursor: 'pointer',
+            fontSize: '11px'
+          }}
         >
           + Acorde
         </button>
@@ -542,7 +675,15 @@ export const PianoRoll = ({
         <button
           type="button"
           onClick={copySelectedNote}
-          style={{ background: '#1d1230', color: '#e9d5ff', border: '1px solid rgba(168, 85, 247, 0.35)', borderRadius: '4px', padding: '3px 8px', cursor: 'pointer', fontSize: '11px' }}
+          style={{
+            background: '#1d1230',
+            color: '#e9d5ff',
+            border: '1px solid rgba(168, 85, 247, 0.35)',
+            borderRadius: '4px',
+            padding: '3px 8px',
+            cursor: 'pointer',
+            fontSize: '11px'
+          }}
         >
           Copiar (Ctrl+C)
         </button>
@@ -584,7 +725,15 @@ export const PianoRoll = ({
         <button
           type="button"
           onClick={handleQuantizeAll}
-          style={{ background: '#1d1230', color: '#e9d5ff', border: '1px solid rgba(168, 85, 247, 0.35)', borderRadius: '4px', padding: '3px 8px', cursor: 'pointer', fontSize: '11px' }}
+          style={{
+            background: '#1d1230',
+            color: '#e9d5ff',
+            border: '1px solid rgba(168, 85, 247, 0.35)',
+            borderRadius: '4px',
+            padding: '3px 8px',
+            cursor: 'pointer',
+            fontSize: '11px'
+          }}
         >
           Cuantizar
         </button>
@@ -593,7 +742,16 @@ export const PianoRoll = ({
           <button
             type="button"
             onClick={handleSendToTrack}
-            style={{ background: '#7e22ce', color: '#fff', border: '1px solid rgba(192, 132, 252, 0.45)', borderRadius: '4px', padding: '3px 9px', cursor: 'pointer', fontWeight: 700, fontSize: '11px' }}
+            style={{
+              background: '#7e22ce',
+              color: '#fff',
+              border: '1px solid rgba(192, 132, 252, 0.45)',
+              borderRadius: '4px',
+              padding: '3px 9px',
+              cursor: 'pointer',
+              fontWeight: 700,
+              fontSize: '11px'
+            }}
           >
             Enviar a Pista 2
           </button>
@@ -606,7 +764,15 @@ export const PianoRoll = ({
             setSelectedNoteId(null);
             setPasteCount(0);
           }}
-          style={{ background: '#1d1230', color: '#e9d5ff', border: '1px solid rgba(168, 85, 247, 0.35)', borderRadius: '4px', padding: '3px 8px', cursor: 'pointer', fontSize: '11px' }}
+          style={{
+            background: '#1d1230',
+            color: '#e9d5ff',
+            border: '1px solid rgba(168, 85, 247, 0.35)',
+            borderRadius: '4px',
+            padding: '3px 8px',
+            cursor: 'pointer',
+            fontSize: '11px'
+          }}
         >
           Limpiar notas
         </button>
@@ -615,16 +781,30 @@ export const PianoRoll = ({
           <button
             type="button"
             onClick={() => onUpdatePlayhead(0)}
-            style={{ background: '#1d1230', color: '#e9d5ff', border: '1px solid rgba(168, 85, 247, 0.35)', borderRadius: '4px', padding: '3px 8px', cursor: 'pointer', fontSize: '11px' }}
+            style={{
+              background: '#1d1230',
+              color: '#e9d5ff',
+              border: '1px solid rgba(168, 85, 247, 0.35)',
+              borderRadius: '4px',
+              padding: '3px 8px',
+              cursor: 'pointer',
+              fontSize: '11px'
+            }}
           >
             Cursor a 0 ({bpm} BPM)
           </button>
         )}
 
-        <span style={{ color: '#b7a5d9', fontSize: '10px' }}>Teclas: A–L · Octava: Z / X · Clic y arrastra: nota y duración</span>
+        <span style={{ color: '#b7a5d9', fontSize: '10px' }}>
+          Herramienta: {tool.toUpperCase()} · Teclas: A–L · Octava: Z / X
+        </span>
       </div>
 
-      <div ref={scrollContainerRef} className="piano-roll-container" style={{ display: 'flex', overflow: 'auto', flex: 1 }}>
+      <div
+        ref={scrollContainerRef}
+        className="piano-roll-container"
+        style={{ display: 'flex', overflow: 'auto', flex: 1 }}
+      >
         <div className="piano-keys" style={{ width: '62px', flexShrink: 0 }}>
           {semitones.map((semitone) => {
             const black = isBlackSemitone(semitone);
@@ -636,12 +816,14 @@ export const PianoRoll = ({
                 type="button"
                 onMouseDown={() => {
                   setActiveKeyboardSemitone(semitone);
-                  dawEngine.previewSemitone(semitone, 0.25);
+                  previewNoteWithVelocity(semitone, 0.25, defaultVelocity);
                   if (isRecording) {
                     recordNoteFromLiveInput(semitone);
                   }
                 }}
-                onMouseUp={() => setActiveKeyboardSemitone((prev) => (prev === semitone ? null : prev))}
+                onMouseUp={() =>
+                  setActiveKeyboardSemitone((prev) => (prev === semitone ? null : prev))
+                }
                 style={{
                   width: '100%',
                   height: `${rowHeight}px`,
@@ -670,118 +852,182 @@ export const PianoRoll = ({
           })}
         </div>
 
-        <div
-          ref={gridRef}
-          className="piano-grid"
-          onMouseDown={handleGridMouseDown}
-          style={{
-            position: 'relative',
-            width: `${gridWidth}px`,
-            height: `${gridHeight}px`,
-            backgroundColor: '#120a1f',
-            backgroundImage: `
-              repeating-linear-gradient(to right, rgba(192, 132, 252, 0.24) 0px, rgba(192, 132, 252, 0.24) 1px, transparent 1px, transparent ${pixelsPerBeat * 4}px),
-              repeating-linear-gradient(to right, rgba(147, 51, 234, 0.12) 0px, rgba(147, 51, 234, 0.12) 1px, transparent 1px, transparent ${pixelsPerBeat}px),
-              repeating-linear-gradient(to bottom, rgba(147, 51, 234, 0.14) 0px, rgba(147, 51, 234, 0.14) 1px, transparent 1px, transparent ${rowHeight}px)
-            `,
-            cursor: 'crosshair'
-          }}
-        >
-          {semitones.map((semitone, idx) => {
-            if (!isInScale(semitone, scaleKey) || scaleKey === 'chromatic') return null;
-            return (
-              <div
-                key={`scale-row-${semitone}`}
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  right: 0,
-                  top: `${idx * rowHeight}px`,
-                  height: `${rowHeight}px`,
-                  background: 'rgba(168, 85, 247, 0.06)',
-                  pointerEvents: 'none'
-                }}
-              />
-            );
-          })}
+        <div style={{ display: 'flex', flexDirection: 'column', width: `${gridWidth}px` }}>
+          <div
+            ref={gridRef}
+            className="piano-grid"
+            onMouseDown={handleGridMouseDown}
+            style={{
+              position: 'relative',
+              width: `${gridWidth}px`,
+              height: `${gridHeight}px`,
+              backgroundColor: '#120a1f',
+              backgroundImage: `
+                repeating-linear-gradient(to right, rgba(192, 132, 252, 0.24) 0px, rgba(192, 132, 252, 0.24) 1px, transparent 1px, transparent ${pixelsPerBeat * 4}px),
+                repeating-linear-gradient(to right, rgba(147, 51, 234, 0.12) 0px, rgba(147, 51, 234, 0.12) 1px, transparent 1px, transparent ${pixelsPerBeat}px),
+                repeating-linear-gradient(to bottom, rgba(147, 51, 234, 0.14) 0px, rgba(147, 51, 234, 0.14) 1px, transparent 1px, transparent ${rowHeight}px)
+              `,
+              cursor: tool === 'erase' ? 'not-allowed' : tool === 'velocity' ? 'ns-resize' : 'crosshair'
+            }}
+          >
+            {semitones.map((semitone, idx) => {
+              if (!isInScale(semitone, scaleKey) || scaleKey === 'chromatic') return null;
+              return (
+                <div
+                  key={`scale-row-${semitone}`}
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    right: 0,
+                    top: `${idx * rowHeight}px`,
+                    height: `${rowHeight}px`,
+                    background: 'rgba(168, 85, 247, 0.06)',
+                    pointerEvents: 'none'
+                  }}
+                />
+              );
+            })}
 
+            <div
+              style={{
+                position: 'absolute',
+                top: 0,
+                bottom: 0,
+                left: `${playheadPosition}px`,
+                width: '2px',
+                backgroundColor: '#e9d5ff',
+                pointerEvents: 'none',
+                zIndex: 15
+              }}
+            />
+
+            {notes.map((note) => {
+              const rowIdx = MAX_SEMITONE - note.semitone;
+              const top = rowIdx * rowHeight + 1;
+              const height = rowHeight - 2;
+              const isSelected = note.id === selectedNoteId;
+              const vel = note.velocity ?? defaultVelocity;
+
+              return (
+                <div
+                  key={note.id}
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                    setSelectedNoteId(note.id);
+                    if (tool === 'erase') {
+                      commitNotes((prev) => prev.filter((n) => n.id !== note.id));
+                      return;
+                    }
+                    if (tool === 'velocity') {
+                      previewNoteWithVelocity(note.semitone, 0.2, vel);
+                      setDragState({
+                        mode: 'velocity',
+                        noteId: note.id,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        initialVelocity: vel
+                      });
+                      return;
+                    }
+                    previewNoteWithVelocity(note.semitone, 0.25, vel);
+                    setDragState({
+                      mode: 'move',
+                      noteId: note.id,
+                      startX: e.clientX,
+                      startY: e.clientY,
+                      initialStart: note.start,
+                      initialSemitone: note.semitone
+                    });
+                  }}
+                  onContextMenu={(e) => handleNoteContextMenu(e, note.id)}
+                  title={`${semitoneToLabel(note.semitone)} · Vel: ${vel}`}
+                  style={{
+                    position: 'absolute',
+                    left: `${note.start}px`,
+                    top: `${top}px`,
+                    width: `${Math.max(8, note.duration - 2)}px`,
+                    height: `${height}px`,
+                    borderRadius: '4px',
+                    background: isSelected ? '#c084fc' : '#9333ea',
+                    border: isSelected ? '1px solid #faf5ff' : '1px solid #d8b4fe',
+                    opacity: Math.max(0.35, vel / 100),
+                    boxSizing: 'border-box',
+                    cursor: tool === 'velocity' ? 'ns-resize' : 'grab'
+                  }}
+                >
+                  <div
+                    onMouseDown={(e) => {
+                      e.stopPropagation();
+                      setSelectedNoteId(note.id);
+                      setDragState({
+                        mode: 'resize',
+                        noteId: note.id,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        initialDuration: note.duration
+                      });
+                    }}
+                    style={{
+                      position: 'absolute',
+                      right: 0,
+                      top: 0,
+                      width: '7px',
+                      height: '100%',
+                      cursor: 'ew-resize',
+                      background: 'rgba(250, 245, 255, 0.25)',
+                      borderTopRightRadius: '4px',
+                      borderBottomRightRadius: '4px'
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Carril inferior de Velocity por nota */}
           <div
             style={{
-              position: 'absolute',
-              top: 0,
-              bottom: 0,
-              left: `${playheadPosition}px`,
-              width: '2px',
-              backgroundColor: '#e9d5ff',
-              pointerEvents: 'none',
-              zIndex: 15
+              position: 'relative',
+              width: `${gridWidth}px`,
+              height: '44px',
+              background: '#160c26',
+              borderTop: '1px solid rgba(168, 85, 247, 0.35)',
+              flexShrink: 0
             }}
-          />
-
-          {notes.map((note) => {
-            const rowIdx = MAX_SEMITONE - note.semitone;
-            const top = rowIdx * rowHeight + 1;
-            const height = rowHeight - 2;
-            const isSelected = note.id === selectedNoteId;
-
-            return (
-              <div
-                key={note.id}
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                  setSelectedNoteId(note.id);
-                  dawEngine.previewSemitone(note.semitone, 0.25);
-                  setDragState({
-                    mode: 'move',
-                    noteId: note.id,
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    initialStart: note.start,
-                    initialSemitone: note.semitone
-                  });
-                }}
-                onContextMenu={(e) => handleNoteContextMenu(e, note.id)}
-                title={`${semitoneToLabel(note.semitone)}`}
-                style={{
-                  position: 'absolute',
-                  left: `${note.start}px`,
-                  top: `${top}px`,
-                  width: `${Math.max(8, note.duration - 2)}px`,
-                  height: `${height}px`,
-                  borderRadius: '4px',
-                  background: isSelected ? '#c084fc' : '#9333ea',
-                  border: isSelected ? '1px solid #faf5ff' : '1px solid #d8b4fe',
-                  boxSizing: 'border-box',
-                  cursor: 'grab'
-                }}
-              >
+          >
+            {notes.map((note) => {
+              const vel = note.velocity ?? defaultVelocity;
+              const barHeight = Math.max(4, Math.round((vel / 100) * 38));
+              const isSelected = note.id === selectedNoteId;
+              return (
                 <div
+                  key={`vel-${note.id}`}
                   onMouseDown={(e) => {
                     e.stopPropagation();
                     setSelectedNoteId(note.id);
                     setDragState({
-                      mode: 'resize',
+                      mode: 'velocity',
                       noteId: note.id,
                       startX: e.clientX,
                       startY: e.clientY,
-                      initialDuration: note.duration
+                      initialVelocity: vel
                     });
                   }}
+                  title={`${semitoneToLabel(note.semitone)} · Velocity: ${vel}`}
                   style={{
                     position: 'absolute',
-                    right: 0,
-                    top: 0,
-                    width: '7px',
-                    height: '100%',
-                    cursor: 'ew-resize',
-                    background: 'rgba(250, 245, 255, 0.25)',
-                    borderTopRightRadius: '4px',
-                    borderBottomRightRadius: '4px'
+                    left: `${note.start}px`,
+                    bottom: 0,
+                    width: `${Math.max(6, Math.min(12, note.duration - 2))}px`,
+                    height: `${barHeight}px`,
+                    borderRadius: '3px 3px 0 0',
+                    background: isSelected ? '#e879f9' : '#a855f7',
+                    cursor: 'ns-resize'
                   }}
                 />
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

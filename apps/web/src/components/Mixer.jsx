@@ -80,7 +80,9 @@ export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
         eqLow: 0,
         eqMid: 0,
         eqHigh: 0,
-        delayTime: 0
+        delayTime: 0,
+        reverbSend: 0,
+        sidechain: 0
       });
     }
   };
@@ -124,13 +126,15 @@ export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
         const eqMid = typeof track.eqMid === 'number' ? track.eqMid : 0;
         const eqHigh = typeof track.eqHigh === 'number' ? track.eqHigh : 0;
         const delayTime = typeof track.delayTime === 'number' ? track.delayTime : 0;
+        const reverbSend = typeof track.reverbSend === 'number' ? track.reverbSend : 0;
+        const sidechain = typeof track.sidechain === 'number' ? track.sidechain : 0;
 
         return (
           <div
             key={track.id}
             style={{
-              width: '196px',
-              minWidth: '196px',
+              width: '204px',
+              minWidth: '204px',
               height: '100%',
               background: '#170e26',
               border: '1px solid rgba(168, 85, 247, 0.22)',
@@ -140,7 +144,7 @@ export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'space-between',
-              gap: '5px',
+              gap: '4px',
               color: '#f4ecff',
               fontSize: '10px',
               boxSizing: 'border-box'
@@ -198,8 +202,25 @@ export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
                 </button>
                 <button
                   type="button"
+                  onClick={() => handleChange(track.id, 'sidechain', sidechain > 0 ? 0 : 0.75)}
+                  title="Instant Sidechain (ducking por beat)"
+                  style={{
+                    padding: '1px 5px',
+                    borderRadius: '3px',
+                    border: '1px solid rgba(192, 132, 252, 0.45)',
+                    cursor: 'pointer',
+                    fontWeight: 700,
+                    fontSize: '9px',
+                    background: sidechain > 0 ? '#a855f7' : '#221538',
+                    color: sidechain > 0 ? '#ffffff' : '#d8b4fe'
+                  }}
+                >
+                  SC
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleResetEqAndFx(track.id)}
-                  title="Resetear EQ, Pan y Delay"
+                  title="Resetear EQ, Pan, Delay, Reverb y Sidechain"
                   style={{
                     padding: '1px 5px',
                     borderRadius: '3px',
@@ -215,7 +236,7 @@ export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
               </div>
             </div>
 
-            {/* Nivel + Volumen + Pan + Delay */}
+            {/* Nivel + Volumen + Pan + Delay + Reverb + Sidechain */}
             <div style={{ display: 'grid', gridTemplateColumns: '8px 1fr', gap: '7px', alignItems: 'center', flex: 1 }}>
               <LevelMeter
                 trackId={track.id}
@@ -223,7 +244,7 @@ export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
                 isMuted={Boolean(track.muted)}
               />
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', color: '#b7a5d9' }}>
                     <span>VOL</span>
@@ -256,19 +277,53 @@ export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
                   />
                 </div>
 
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px' }}>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#b7a5d9', fontSize: '9px' }}>
+                      <span>DLY</span>
+                      <span>{Math.round(delayTime * 1000)}ms</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.8}
+                      step={0.01}
+                      value={delayTime}
+                      onChange={(e) => handleChange(track.id, 'delayTime', parseFloat(e.target.value))}
+                      style={{ accentColor: '#9333ea', width: '100%', height: '4px', cursor: 'pointer' }}
+                    />
+                  </div>
+
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#b7a5d9', fontSize: '9px' }}>
+                      <span>REV</span>
+                      <span>{Math.round(reverbSend * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={reverbSend}
+                      onChange={(e) => handleChange(track.id, 'reverbSend', parseFloat(e.target.value))}
+                      style={{ accentColor: '#c084fc', width: '100%', height: '4px', cursor: 'pointer' }}
+                    />
+                  </div>
+                </div>
+
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#b7a5d9' }}>
-                    <span>DLY</span>
-                    <span>{Math.round(delayTime * 1000)}ms</span>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#d8b4fe', fontSize: '9px' }}>
+                    <span>SIDECHAIN</span>
+                    <span>{Math.round(sidechain * 100)}%</span>
                   </div>
                   <input
                     type="range"
                     min={0}
-                    max={0.8}
+                    max={1}
                     step={0.01}
-                    value={delayTime}
-                    onChange={(e) => handleChange(track.id, 'delayTime', parseFloat(e.target.value))}
-                    style={{ accentColor: '#9333ea', width: '100%', height: '4px', cursor: 'pointer' }}
+                    value={sidechain}
+                    onChange={(e) => handleChange(track.id, 'sidechain', parseFloat(e.target.value))}
+                    style={{ accentColor: '#e879f9', width: '100%', height: '4px', cursor: 'pointer' }}
                   />
                 </div>
               </div>
