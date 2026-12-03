@@ -10,6 +10,11 @@ const AUDIO_EXT_REGEX = /\.(wav|mp3|ogg|flac|m4a)$/i;
 const BEATS_PER_BAR = 4;
 const MAX_HISTORY = 40;
 
+const STORAGE_KEYS = {
+  THEME: 'bellaudio_theme_id',
+  PROJECT_SESSION: 'bellaudio_autosave_v1',
+};
+
 const SECTION_PRESETS = [
   'Intro',
   'Verso',
@@ -246,6 +251,36 @@ const DAW_THEMES = [
   },
 ];
 
+const DrumPadIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <rect x="2" y="2" width="5" height="5" rx="1" />
+    <rect x="9" y="2" width="5" height="5" rx="1" />
+    <rect x="2" y="9" width="5" height="5" rx="1" />
+    <rect x="9" y="9" width="5" height="5" rx="1" />
+  </svg>
+);
+
+const PianoKeysIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <rect x="1.5" y="2" width="13" height="12" rx="1.5" />
+    <line x1="5.8" y1="2" x2="5.8" y2="14" />
+    <line x1="10.2" y1="2" x2="10.2" y2="14" />
+    <rect x="4.3" y="2" width="2.8" height="7" fill="currentColor" stroke="none" />
+    <rect x="8.8" y="2" width="2.8" height="7" fill="currentColor" stroke="none" />
+  </svg>
+);
+
+const MixerSlidersIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+    <line x1="3.5" y1="2" x2="3.5" y2="14" />
+    <line x1="8" y1="2" x2="8" y2="14" />
+    <line x1="12.5" y1="2" x2="12.5" y2="14" />
+    <rect x="2" y="4.5" width="3" height="2.5" rx="0.8" fill="currentColor" />
+    <rect x="6.5" y="9.5" width="3" height="2.5" rx="0.8" fill="currentColor" />
+    <rect x="11" y="6" width="3" height="2.5" rx="0.8" fill="currentColor" />
+  </svg>
+);
+
 function isTauriRuntime() {
   if (typeof window === 'undefined') return false;
   return Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
@@ -265,6 +300,43 @@ function cloneSnapshot(tracks, sections, loopState) {
     sections: JSON.parse(JSON.stringify(sections)),
     loop: { ...loopState },
   };
+}
+
+function normalizeRestoredTracks(rawTracks) {
+  if (!Array.isArray(rawTracks)) return null;
+  return rawTracks.map((t) => ({
+    ...t,
+    clips: (t.clips || []).map((c) => {
+      const hasNotes = Array.isArray(c.notes) && c.notes.length > 0;
+      const isAudioSample = !hasNotes && AUDIO_EXT_REGEX.test(c.name || '');
+      return {
+        ...c,
+        notes: c.notes || [],
+        missingAudio: Boolean(isAudioSample && !c.audioBuffer),
+      };
+    }),
+  }));
+}
+
+function readSavedSession() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.PROJECT_SESSION);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function readSavedThemeId() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEYS.THEME);
+    if (saved && DAW_THEMES.some((t) => t.id === saved)) {
+      return saved;
+    }
+  } catch (e) {}
+  return 'purple';
 }
 
 const createInitialTracks = () => [
@@ -358,6 +430,8 @@ const AudioWaveform = ({
 };
 
 export const DawLayout = () => {
+  const savedSessionRef = useRef(readSavedSession());
+
   const [rootHandle, setRootHandle] = useState(null);
   const [currentFolderHandle, setCurrentFolderHandle] = useState(null);
   const [folderHistory, setFolderHistory] = useState([]);
@@ -367,12 +441,16 @@ export const DawLayout = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [runtimeMode] = useState(() => (isTauriRuntime() ? 'Tauri Desktop' : 'Web'));
 
-  const [projectName, setProjectName] = useState('TFG_Track_01');
+  const [projectName, setProjectName] = useState(
+    () => savedSessionRef.current?.projectName || 'TFG_Track_01'
+  );
   const [isFileMenuOpen, setIsFileMenuOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [dialogModal, setDialogModal] = useState(null);
 
-  const [activeThemeId, setActiveThemeId] = useState('purple');
+  const [activeThemeId, setActiveThemeId] = useState(() => readSavedThemeId());
   const [audioInputs, setAudioInputs] = useState([]);
   const [audioOutputs, setAudioOutputs] = useState([]);
   const [selectedInputId, setSelectedInputId] = useState('default');
@@ -382,23 +460,42 @@ export const DawLayout = () => {
   const [zoom, setZoom] = useState(50);
   const [trackHeight, setTrackHeight] = useState(64);
   const [selectedClipId, setSelectedClipId] = useState(null);
+
+  const [isBottomPanelOpen, setIsBottomPanelOpen] = useState(false);
   const [activeBottomTab, setActiveBottomTab] = useState('drum-rack');
   const [draggingClip, setDraggingClip] = useState(null);
   const [resizingClip, setResizingClip] = useState(null);
 
-  const [sidebarWidth, setSidebarWidth] = useState(260);
-  const [bottomPanelHeight, setBottomPanelHeight] = useState(260);
-  const [trackHeaderWidth, setTrackHeaderWidth] = useState(170);
+  const [sidebarWidth, setSidebarWidth] = useState(
+    () => savedSessionRef.current?.layoutSizes?.sidebarWidth || 260
+  );
+  const [bottomPanelHeight, setBottomPanelHeight] = useState(
+    () => savedSessionRef.current?.layoutSizes?.bottomPanelHeight || 260
+  );
+  const [trackHeaderWidth, setTrackHeaderWidth] = useState(
+    () => savedSessionRef.current?.layoutSizes?.trackHeaderWidth || 170
+  );
   const [resizingPane, setResizingPane] = useState(null);
 
-  const [loopEnabled, setLoopEnabled] = useState(false);
-  const [loopStartBeats, setLoopStartBeats] = useState(0);
-  const [loopEndBeats, setLoopEndBeats] = useState(8);
+  const [loopEnabled, setLoopEnabled] = useState(
+    () => Boolean(savedSessionRef.current?.loopEnabled)
+  );
+  const [loopStartBeats, setLoopStartBeats] = useState(
+    () => savedSessionRef.current?.loopStartBeats ?? 0
+  );
+  const [loopEndBeats, setLoopEndBeats] = useState(
+    () => savedSessionRef.current?.loopEndBeats ?? 8
+  );
 
-  const [sections, setSections] = useState([
-    { id: 'sec-1', label: 'Intro', startBar: 0, lengthBars: 4 },
-    { id: 'sec-2', label: 'Verso', startBar: 4, lengthBars: 4 },
-  ]);
+  const [sections, setSections] = useState(() =>
+    Array.isArray(savedSessionRef.current?.sections) &&
+    savedSessionRef.current.sections.length > 0
+      ? savedSessionRef.current.sections
+      : [
+          { id: 'sec-1', label: 'Intro', startBar: 0, lengthBars: 4 },
+          { id: 'sec-2', label: 'Verso', startBar: 4, lengthBars: 4 },
+        ]
+  );
   const [newSectionLabel, setNewSectionLabel] = useState('Estribillo');
   const [newSectionStartBar, setNewSectionStartBar] = useState(8);
   const [newSectionLengthBars, setNewSectionLengthBars] = useState(4);
@@ -412,12 +509,31 @@ export const DawLayout = () => {
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
 
-  const [tracks, setTracks] = useState(createInitialTracks);
+  const [tracks, setTracks] = useState(() => {
+    const restored = normalizeRestoredTracks(savedSessionRef.current?.tracks);
+    return restored && restored.length > 0 ? restored : createInitialTracks();
+  });
 
   const [isPlaying, setIsPlaying] = useState(false);
-  const [bpm, setBpm] = useState(120);
+  const [bpm, setBpm] = useState(() => savedSessionRef.current?.bpm || 120);
   const [playheadPosition, setPlayheadPosition] = useState(0);
   const [metronomeActive, setMetronomeActive] = useState(false);
+
+  const showNotice = useCallback((title, message) => {
+    setDialogModal({ type: 'info', title, message });
+  }, []);
+
+  const showConfirm = useCallback((title, message, confirmLabel, onConfirm, secondaryLabel, onSecondary) => {
+    setDialogModal({
+      type: 'confirm',
+      title,
+      message,
+      confirmLabel: confirmLabel || 'Aceptar',
+      onConfirm,
+      secondaryLabel,
+      onSecondary,
+    });
+  }, []);
 
   const audioCtxRef = useRef(null);
   const timelineRef = useRef(null);
@@ -429,6 +545,7 @@ export const DawLayout = () => {
   const metronomeTimerRef = useRef(null);
   const countInTimerRef = useRef(null);
   const analysersRef = useRef(dawEngine.getAnalysersRef());
+  const isFirstMountRef = useRef(true);
 
   const previewAudioRef = useRef(null);
   const draggedItemRef = useRef(null);
@@ -458,6 +575,9 @@ export const DawLayout = () => {
   const loopEndBeatsRef = useRef(loopEndBeats);
   loopEndBeatsRef.current = loopEndBeats;
 
+  const hasUnsavedChangesRef = useRef(hasUnsavedChanges);
+  hasUnsavedChangesRef.current = hasUnsavedChanges;
+
   const activeTheme = useMemo(
     () => DAW_THEMES.find((t) => t.id === activeThemeId) || DAW_THEMES[0],
     [activeThemeId]
@@ -468,7 +588,140 @@ export const DawLayout = () => {
     Object.entries(activeTheme.vars).forEach(([cssVar, value]) => {
       root.style.setProperty(cssVar, value);
     });
+    try {
+      localStorage.setItem(STORAGE_KEYS.THEME, activeTheme.id);
+    } catch (e) {}
   }, [activeTheme]);
+
+  const buildSerializableProjectData = useCallback(() => {
+    return {
+      app: 'Bellaudio',
+      savedAt: new Date().toISOString(),
+      projectName,
+      themeId: activeThemeId,
+      runtime: runtimeMode,
+      bpm,
+      loopEnabled,
+      loopStartBeats,
+      loopEndBeats,
+      sections,
+      layoutSizes: {
+        sidebarWidth,
+        bottomPanelHeight,
+        trackHeaderWidth,
+      },
+      tracks: tracks.map((t) => ({
+        id: t.id,
+        name: t.name,
+        color: t.color,
+        volume: t.volume,
+        pan: t.pan,
+        eqLow: t.eqLow,
+        eqMid: t.eqMid,
+        eqHigh: t.eqHigh,
+        delayTime: t.delayTime,
+        reverbSend: t.reverbSend ?? 0,
+        sidechain: t.sidechain ?? 0,
+        muted: t.muted,
+        solo: t.solo,
+        clips: (t.clips || []).map((c) => ({
+          id: c.id,
+          name: c.name,
+          start: c.start,
+          width: c.width,
+          notes: c.notes || [],
+        })),
+      })),
+    };
+  }, [
+    projectName,
+    activeThemeId,
+    runtimeMode,
+    bpm,
+    loopEnabled,
+    loopStartBeats,
+    loopEndBeats,
+    sections,
+    sidebarWidth,
+    bottomPanelHeight,
+    trackHeaderWidth,
+    tracks,
+  ]);
+
+  useEffect(() => {
+    try {
+      const payload = buildSerializableProjectData();
+      localStorage.setItem(STORAGE_KEYS.PROJECT_SESSION, JSON.stringify(payload));
+    } catch (e) {}
+
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+    setHasUnsavedChanges(true);
+  }, [buildSerializableProjectData]);
+
+  const triggerBlobDownload = useCallback((blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const downloadAnchor = document.createElement('a');
+    downloadAnchor.href = url;
+    downloadAnchor.download = filename;
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+  }, []);
+
+  const handleSaveProject = useCallback(() => {
+    const projectData = buildSerializableProjectData();
+    try {
+      localStorage.setItem(STORAGE_KEYS.PROJECT_SESSION, JSON.stringify(projectData));
+    } catch (e) {}
+
+    const jsonBlob = new Blob([JSON.stringify(projectData, null, 2)], {
+      type: 'application/json;charset=utf-8',
+    });
+    const safeFileName = (projectName || 'tfg_daw_proyecto')
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/gi, '_');
+    triggerBlobDownload(jsonBlob, `${safeFileName}.json`);
+    setHasUnsavedChanges(false);
+    setIsFileMenuOpen(false);
+  }, [buildSerializableProjectData, projectName, triggerBlobDownload]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e) => {
+      if (!hasUnsavedChangesRef.current) return;
+      e.preventDefault();
+      e.returnValue =
+        'Tienes cambios sin guardar en el proyecto. ¿Quieres guardarlo antes de salir?';
+      return e.returnValue;
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    const tauriInvoke = window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke;
+    if (isTauriRuntime() && typeof tauriInvoke === 'function') {
+      tauriInvoke('plugin:event|listen', {
+        event: 'tauri://close-requested',
+        target: { kind: 'AnyLabel' },
+        handler: 0,
+      }).catch(() => {});
+    }
+
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, []);
+
+  const handleToggleBottomTab = (tabId) => {
+    if (isBottomPanelOpen && activeBottomTab === tabId) {
+      setIsBottomPanelOpen(false);
+      return;
+    }
+    setActiveBottomTab(tabId);
+    setIsBottomPanelOpen(true);
+  };
 
   const getAudioContext = () => {
     if (!audioCtxRef.current) {
@@ -619,6 +872,18 @@ export const DawLayout = () => {
     ? selectedNote.velocity ?? defaultVelocity
     : defaultVelocity;
 
+  const pianoRollTotalBeats = useMemo(() => {
+    const clipBeats = selectedClipEntry
+      ? Math.ceil((selectedClipEntry.clip.width || zoom * 16) / Math.max(20, zoom))
+      : 32;
+    const maxNotePx = (selectedClipEntry?.clip?.notes || []).reduce(
+      (acc, n) => Math.max(acc, (n.start || 0) + (n.duration || 0)),
+      0
+    );
+    const notesBeats = Math.ceil(maxNotePx / Math.max(20, zoom)) + 8;
+    return Math.max(32, clipBeats + 8, notesBeats);
+  }, [selectedClipEntry, zoom]);
+
   const handleUpdateSelectedClipNotes = (nextNotes) => {
     const safeNotes = (Array.isArray(nextNotes) ? nextNotes : []).map((n) => ({
       ...n,
@@ -679,29 +944,6 @@ export const DawLayout = () => {
         };
       })
     );
-  };
-
-  const handleQuantizeNotes = (stepBeats = quantizeBeats) => {
-    if (!selectedClipEntry) return;
-    const stepPx = Math.max(2, Number(stepBeats) * zoom);
-    const currentNotes = selectedClipEntry.clip.notes || [];
-    if (currentNotes.length === 0) return;
-
-    const quantized = currentNotes.map((note) => {
-      const snappedStart = Math.max(0, Math.round((note.start || 0) / stepPx) * stepPx);
-      const snappedDuration = Math.max(
-        stepPx,
-        Math.round((note.duration || stepPx) / stepPx) * stepPx
-      );
-      return {
-        ...note,
-        start: snappedStart,
-        duration: snappedDuration,
-        velocity: note.velocity ?? defaultVelocity,
-      };
-    });
-
-    handleUpdateSelectedClipNotes(quantized);
   };
 
   const handleChangeVelocity = (newVel) => {
@@ -801,10 +1043,20 @@ export const DawLayout = () => {
     const midiNotes =
       selectedClipEntry?.clip?.notes && selectedClipEntry.clip.notes.length > 0
         ? selectedClipEntry.clip.notes
-        : tracks.flatMap((t) => (t.clips || []).flatMap((c) => c.notes || []));
+        : tracks.flatMap((t) =>
+            (t.clips || []).flatMap((c) =>
+              (c.notes || []).map((n) => ({
+                ...n,
+                start: (c.start || 0) + (n.start || 0),
+              }))
+            )
+          );
 
     if (!midiNotes || midiNotes.length === 0) {
-      alert('No hay notas MIDI para exportar a .mid.');
+      showNotice(
+        'Sin notas MIDI',
+        'No hay notas MIDI en la pista o clip seleccionado para exportar a .mid.'
+      );
       return;
     }
 
@@ -816,12 +1068,9 @@ export const DawLayout = () => {
       filename: `${baseName.toLowerCase().replace(/[^a-z0-9-_]+/gi, '-')}.mid`,
       trackName: baseName,
     });
-  }, [selectedClipEntry, tracks, bpm, zoom, projectName]);
+  }, [selectedClipEntry, tracks, bpm, zoom, projectName, showNotice]);
 
-  const handleNewProject = () => {
-    if (!window.confirm('¿Crear un proyecto nuevo? Se limpiarán las pistas actuales.')) {
-      return;
-    }
+  const resetProjectState = useCallback(() => {
     stopPlayback();
     pushHistory();
     setProjectName('Nuevo_Proyecto_01');
@@ -838,7 +1087,43 @@ export const DawLayout = () => {
       { id: 'sec-2', label: 'Verso', startBar: 4, lengthBars: 4 },
     ]);
     setTracks(createInitialTracks());
+    try {
+      localStorage.removeItem(STORAGE_KEYS.PROJECT_SESSION);
+    } catch (e) {}
+    setHasUnsavedChanges(false);
     setIsFileMenuOpen(false);
+  }, [pushHistory]);
+
+  const handleNewProject = () => {
+    setIsFileMenuOpen(false);
+    if (hasUnsavedChanges) {
+      showConfirm(
+        'Cambios sin guardar',
+        'Tienes cambios sin guardar en el proyecto actual. ¿Qué quieres hacer antes de crear uno nuevo?',
+        'Guardar y crear nuevo',
+        () => {
+          handleSaveProject();
+          resetProjectState();
+          setDialogModal(null);
+        },
+        'Descartar cambios',
+        () => {
+          resetProjectState();
+          setDialogModal(null);
+        }
+      );
+      return;
+    }
+
+    showConfirm(
+      'Nuevo proyecto',
+      '¿Quieres crear un proyecto nuevo desde cero? Se limpiarán las pistas actuales.',
+      'Crear proyecto',
+      () => {
+        resetProjectState();
+        setDialogModal(null);
+      }
+    );
   };
 
   const handleAddSection = (e) => {
@@ -1246,6 +1531,7 @@ export const DawLayout = () => {
     );
     setSelectedClipId(demoClip.id);
     setActiveBottomTab('piano-roll');
+    setIsBottomPanelOpen(true);
   };
 
   const handleSendDrumPattern = (drumClip) => {
@@ -1266,67 +1552,6 @@ export const DawLayout = () => {
       )
     );
     setSelectedClipId(newClip.id);
-  };
-
-  const triggerBlobDownload = (blob, filename) => {
-    const url = URL.createObjectURL(blob);
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.href = url;
-    downloadAnchor.download = filename;
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1200);
-  };
-
-  const handleSaveProject = () => {
-    const projectData = {
-      app: 'Bellaudio',
-      projectName,
-      themeId: activeThemeId,
-      runtime: runtimeMode,
-      bpm,
-      loopEnabled,
-      loopStartBeats,
-      loopEndBeats,
-      sections,
-      layoutSizes: {
-        sidebarWidth,
-        bottomPanelHeight,
-        trackHeaderWidth,
-      },
-      tracks: tracks.map((t) => ({
-        id: t.id,
-        name: t.name,
-        color: t.color,
-        volume: t.volume,
-        pan: t.pan,
-        eqLow: t.eqLow,
-        eqMid: t.eqMid,
-        eqHigh: t.eqHigh,
-        delayTime: t.delayTime,
-        reverbSend: t.reverbSend ?? 0,
-        sidechain: t.sidechain ?? 0,
-        muted: t.muted,
-        solo: t.solo,
-        clips: t.clips.map((c) => ({
-          id: c.id,
-          name: c.name,
-          start: c.start,
-          width: c.width,
-          notes: c.notes || [],
-        })),
-      })),
-    };
-
-    const jsonBlob = new Blob([JSON.stringify(projectData, null, 2)], {
-      type: 'application/json;charset=utf-8',
-    });
-    const safeFileName = (projectName || 'tfg_daw_proyecto')
-      .toLowerCase()
-      .replace(/[^a-z0-9-_]+/gi, '_');
-    triggerBlobDownload(jsonBlob, `${safeFileName}.json`);
-    setIsFileMenuOpen(false);
   };
 
   const handleLoadProject = (e) => {
@@ -1353,10 +1578,14 @@ export const DawLayout = () => {
             if (parsed.layoutSizes.trackHeaderWidth)
               setTrackHeaderWidth(parsed.layoutSizes.trackHeaderWidth);
           }
-          if (parsed.tracks) setTracks(parsed.tracks);
+          if (parsed.tracks) setTracks(normalizeRestoredTracks(parsed.tracks) || []);
+          setHasUnsavedChanges(false);
           setIsFileMenuOpen(false);
         } catch (err) {
-          alert('Error al leer el archivo JSON del proyecto.');
+          showNotice(
+            'Error al cargar proyecto',
+            'El archivo seleccionado no tiene un formato JSON válido de Bellaudio.'
+          );
         }
       };
     }
@@ -1364,6 +1593,18 @@ export const DawLayout = () => {
   };
 
   const handleExportWav = async () => {
+    const hasPlayableContent = tracks.some((t) =>
+      (t.clips || []).some((c) => c.audioBuffer || (c.notes && c.notes.length > 0))
+    );
+    if (!hasPlayableContent) {
+      setIsFileMenuOpen(false);
+      showNotice(
+        'Proyecto vacío',
+        'Añade al menos un clip de audio o patrón MIDI antes de exportar a WAV.'
+      );
+      return;
+    }
+
     try {
       const wavBlob = await dawEngine.renderMixToWavBlob(tracks, zoom, bpm);
       const safeFileName = (projectName || 'bellaudio_mix')
@@ -1373,7 +1614,10 @@ export const DawLayout = () => {
       setIsFileMenuOpen(false);
     } catch (err) {
       console.error(err);
-      alert('Error al exportar el archivo WAV.');
+      showNotice(
+        'Error al exportar WAV',
+        'No se pudo renderizar la mezcla master. Revisa que los clips de audio estén cargados.'
+      );
     }
   };
 
@@ -1394,6 +1638,12 @@ export const DawLayout = () => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         handleRedo();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleSaveProject();
         return;
       }
 
@@ -1438,6 +1688,7 @@ export const DawLayout = () => {
     playheadPosition,
     handleUndo,
     handleRedo,
+    handleSaveProject,
     pushHistory,
     handleDuplicateSelectedClip,
     handleSplitSelectedClipAtPlayhead,
@@ -1662,6 +1913,7 @@ export const DawLayout = () => {
         name: droppedItem.name,
         fileHandle: droppedItem.handle,
         audioBuffer: clipBuffer,
+        missingAudio: false,
         start: startPosition,
         width: clipWidth,
         clipOffset: 0,
@@ -1705,7 +1957,6 @@ export const DawLayout = () => {
         style={{ display: 'none' }}
       />
 
-      {/* CABECERA LIMPIA TIPO DAW PROFESIONAL */}
       <header className="daw-header">
         <div className="transport-controls" style={{ position: 'relative' }}>
           <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
@@ -1721,7 +1972,7 @@ export const DawLayout = () => {
                 fontSize: '11px',
               }}
             >
-              📁 Archivo ▾
+              Archivo ▾
             </button>
 
             {isFileMenuOpen && (
@@ -1743,17 +1994,17 @@ export const DawLayout = () => {
                 }}
               >
                 <button type="button" onClick={handleNewProject} style={menuItemStyle}>
-                  📄 Nuevo Proyecto
+                  Nuevo Proyecto
                 </button>
                 <button
                   type="button"
                   onClick={() => projectFileInputRef.current?.click()}
                   style={menuItemStyle}
                 >
-                  📂 Cargar Proyecto (.json)
+                  Cargar Proyecto (.json)
                 </button>
                 <button type="button" onClick={handleSaveProject} style={menuItemStyle}>
-                  💾 Guardar Proyecto (.json)
+                  Guardar Proyecto (.json)
                 </button>
                 <hr
                   style={{
@@ -1770,10 +2021,10 @@ export const DawLayout = () => {
                   }}
                   style={menuItemStyle}
                 >
-                  🎹 Exportar Pista MIDI (.mid)
+                  Exportar Pista MIDI (.mid)
                 </button>
                 <button type="button" onClick={handleExportWav} style={menuItemStyle}>
-                  💽 Exportar Mezcla Master (.wav)
+                  Exportar Mezcla Master (.wav)
                 </button>
               </div>
             )}
@@ -1803,7 +2054,7 @@ export const DawLayout = () => {
               color: countInRemaining > 0 || isRecording ? '#ffffff' : 'var(--text-primary)',
             }}
           >
-            {countInRemaining > 0 ? `⏱ ${countInRemaining}` : '⏺ REC'}
+            {countInRemaining > 0 ? `Cuenta ${countInRemaining}` : 'REC'}
           </button>
 
           <button
@@ -1818,7 +2069,7 @@ export const DawLayout = () => {
               color: loopEnabled ? '#ffffff' : 'var(--text-primary)',
             }}
           >
-            🔁 Loop
+            Loop
           </button>
 
           <button
@@ -1830,7 +2081,7 @@ export const DawLayout = () => {
               color: metronomeActive ? '#ffffff' : 'var(--text-primary)',
             }}
           >
-            🔊 Click
+            Click
           </button>
 
           <div className="bpm-selector">
@@ -1860,7 +2111,6 @@ export const DawLayout = () => {
           </button>
         </div>
 
-        {/* Nombre editable del proyecto */}
         <div className="project-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <input
             type="text"
@@ -1879,9 +2129,26 @@ export const DawLayout = () => {
               width: '185px',
             }}
           />
+          <span
+            title={
+              hasUnsavedChanges
+                ? 'Hay cambios pendientes de exportar a .json (autoguardado local activo)'
+                : 'Proyecto sincronizado'
+            }
+            style={{
+              fontSize: '10px',
+              padding: '2px 7px',
+              borderRadius: '999px',
+              background: hasUnsavedChanges ? 'var(--active-tint)' : 'var(--bg-card)',
+              border: '1px solid var(--border-subtle)',
+              color: hasUnsavedChanges ? 'var(--accent-light)' : 'var(--text-dim)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {hasUnsavedChanges ? '● Sin guardar' : '✓ Guardado'}
+          </span>
         </div>
 
-        {/* Botones limpios de Atajos y Ajustes */}
         <div
           className="presence-badge"
           style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
@@ -1901,7 +2168,7 @@ export const DawLayout = () => {
               fontWeight: 'bold',
             }}
           >
-            ⌨️ Atajos
+            Atajos
           </button>
 
           <button
@@ -1918,7 +2185,7 @@ export const DawLayout = () => {
               fontWeight: 'bold',
             }}
           >
-            ⚙️ Ajustes
+            Ajustes
           </button>
         </div>
       </header>
@@ -1941,7 +2208,7 @@ export const DawLayout = () => {
         >
           <h3>Biblioteca Local</h3>
           <button className="btn-select-folder" onClick={handleSelectFolder}>
-            📂 {folderName ? folderName : 'Seleccionar Carpeta / Pendrive'}
+            {folderName ? folderName : 'Seleccionar Carpeta / Pendrive'}
           </button>
 
           {currentFolderHandle && (
@@ -1955,12 +2222,12 @@ export const DawLayout = () => {
                   ⬅ Atrás
                 </button>
                 <span className="current-path-label" title={currentFolderHandle.name}>
-                  📁 {currentFolderHandle.name}
+                  {currentFolderHandle.name}
                 </span>
               </div>
               <input
                 type="text"
-                placeholder="🔍 Buscar..."
+                placeholder="Buscar..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="search-input"
@@ -1988,7 +2255,7 @@ export const DawLayout = () => {
                     }`}
                   >
                     <span className="file-icon">
-                      {item.kind === 'directory' ? '📁' : '🎵'}
+                      {item.kind === 'directory' ? '▸' : '♪'}
                     </span>
                     <span className="file-name">{item.name}</span>
                   </li>
@@ -2306,8 +2573,12 @@ export const DawLayout = () => {
                       className="track-vol-slider-custom"
                     />
                     <div className="track-actions-tiny">
-                      <button onClick={() => duplicateTrack(track.id)}>📋</button>
-                      <button onClick={() => deleteTrack(track.id)}>✕</button>
+                      <button onClick={() => duplicateTrack(track.id)} title="Duplicar pista">
+                        ⧉
+                      </button>
+                      <button onClick={() => deleteTrack(track.id)} title="Eliminar pista">
+                        ✕
+                      </button>
                     </div>
                   </div>
 
@@ -2418,6 +2689,25 @@ export const DawLayout = () => {
                           />
                         </div>
                       )}
+                      {clip.missingAudio && !clip.audioBuffer && (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            bottom: '3px',
+                            left: '6px',
+                            right: '10px',
+                            fontSize: '9px',
+                            color: 'var(--accent-light)',
+                            opacity: 0.85,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            pointerEvents: 'none',
+                          }}
+                        >
+                          Sin audio · Reemplazar muestra
+                        </div>
+                      )}
                       <div className="clip-header-bar">
                         <span className="clip-title">{clip.name}</span>
                       </div>
@@ -2452,28 +2742,30 @@ export const DawLayout = () => {
         </section>
       </main>
 
-      <div
-        onMouseDown={(e) => {
-          if (e.button !== 0) return;
-          e.stopPropagation();
-          setResizingPane({
-            type: 'bottom',
-            startY: e.clientY,
-            startValue: bottomPanelHeight,
-          });
-        }}
-        title="Arrastra para ajustar altura del panel inferior"
-        style={{
-          height: '5px',
-          cursor: 'row-resize',
-          background:
-            resizingPane?.type === 'bottom'
-              ? 'var(--accent-light)'
-              : 'var(--border-color)',
-          flexShrink: 0,
-          zIndex: 25,
-        }}
-      />
+      {isBottomPanelOpen && (
+        <div
+          onMouseDown={(e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            setResizingPane({
+              type: 'bottom',
+              startY: e.clientY,
+              startValue: bottomPanelHeight,
+            });
+          }}
+          title="Arrastra para ajustar altura del panel inferior"
+          style={{
+            height: '5px',
+            cursor: 'row-resize',
+            background:
+              resizingPane?.type === 'bottom'
+                ? 'var(--accent-light)'
+                : 'var(--border-color)',
+            flexShrink: 0,
+            zIndex: 25,
+          }}
+        />
+      )}
 
       <footer
         className="daw-bottom-panel"
@@ -2481,8 +2773,8 @@ export const DawLayout = () => {
         style={{
           display: 'flex',
           flexDirection: 'column',
-          height: `${bottomPanelHeight}px`,
-          minHeight: `${bottomPanelHeight}px`,
+          height: isBottomPanelOpen ? `${bottomPanelHeight}px` : 'auto',
+          minHeight: isBottomPanelOpen ? `${bottomPanelHeight}px` : 'auto',
           background: 'var(--bg-surface)',
           boxSizing: 'border-box',
           overflow: 'hidden',
@@ -2492,161 +2784,111 @@ export const DawLayout = () => {
           className="panel-tabs"
           style={{
             display: 'flex',
-            gap: '4px',
-            padding: '6px 12px',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+            padding: '5px 12px',
             background: 'var(--bg-panel)',
-            borderBottom: '1px solid var(--border-color)',
+            borderBottom: isBottomPanelOpen ? '1px solid var(--border-color)' : 'none',
             flexShrink: 0,
           }}
         >
-          <button
-            className={activeBottomTab === 'drum-rack' ? 'active' : ''}
-            onClick={() => setActiveBottomTab('drum-rack')}
-            style={tabBtnStyle(activeBottomTab === 'drum-rack')}
-          >
-            Drum Rack (Pads)
-          </button>
-          <button
-            className={activeBottomTab === 'piano-roll' ? 'active' : ''}
-            onClick={() => setActiveBottomTab('piano-roll')}
-            style={tabBtnStyle(activeBottomTab === 'piano-roll')}
-          >
-            Rollo de piano {selectedClipEntry ? `· ${selectedClipEntry.clip.name}` : ''}
-          </button>
-          <button
-            className={activeBottomTab === 'mixer' ? 'active' : ''}
-            onClick={() => setActiveBottomTab('mixer')}
-            style={tabBtnStyle(activeBottomTab === 'mixer')}
-          >
-            Mezclador Pro & FX
-          </button>
-        </div>
-
-        <div
-          className="panel-content"
-          style={{
-            flex: 1,
-            overflow: 'hidden',
-            position: 'relative',
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
-          {activeBottomTab === 'drum-rack' && (
-            <DrumRack
-              audioFiles={folderItems.filter((i) => i.kind === 'file').map((f) => f.handle)}
-              getAudioContext={getAudioContext}
-              zoom={zoom}
-              onSendDrumPattern={handleSendDrumPattern}
-            />
-          )}
-
-          {activeBottomTab === 'piano-roll' && (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                flex: 1,
-                minHeight: 0,
-                overflow: 'hidden',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '6px 12px',
-                  background: 'var(--bg-bar)',
-                  borderBottom: '1px solid var(--border-color)',
-                  fontSize: '11px',
-                  flexShrink: 0,
-                }}
-              >
-                {[
-                  { id: 'select', label: 'Seleccionar' },
-                  { id: 'pencil', label: 'Lápiz' },
-                  { id: 'velocity', label: 'Velocity' },
-                  { id: 'erase', label: 'Borrar' },
-                ].map((toolItem) => (
-                  <button
-                    key={toolItem.id}
-                    type="button"
-                    onClick={() => setPrTool(toolItem.id)}
-                    style={{
-                      padding: '4px 9px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--accent-light)',
-                      background:
-                        prTool === toolItem.id
-                          ? 'var(--accent-primary)'
-                          : 'var(--accent-dark)',
-                      color: '#ffffff',
-                      cursor: 'pointer',
-                      fontWeight: 'bold',
-                    }}
-                  >
-                    {toolItem.label}
-                  </button>
-                ))}
-
-                <span style={{ opacity: 0.35 }}>|</span>
-
-                <label style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  Rejilla:
-                  <select
-                    value={quantizeBeats}
-                    onChange={(e) => setQuantizeBeats(Number(e.target.value))}
-                    style={{
-                      background: 'var(--bg-input)',
-                      color: 'var(--text-primary)',
-                      border: '1px solid var(--border-color)',
-                      borderRadius: '4px',
-                      padding: '2px 6px',
-                    }}
-                  >
-                    {QUANTIZE_BEAT_OPTIONS.map((opt) => (
-                      <option key={opt.label} value={opt.beats}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {[
+              { id: 'drum-rack', label: 'Drum Rack', Icon: DrumPadIcon },
+              {
+                id: 'piano-roll',
+                label: selectedClipEntry
+                  ? `Rollo de piano · ${selectedClipEntry.clip.name}`
+                  : 'Rollo de piano',
+                Icon: PianoKeysIcon,
+              },
+              { id: 'mixer', label: 'Mezclador', Icon: MixerSlidersIcon },
+            ].map(({ id, label, Icon }) => {
+              const isActive = isBottomPanelOpen && activeBottomTab === id;
+              return (
                 <button
+                  key={id}
                   type="button"
-                  onClick={() => handleQuantizeNotes(quantizeBeats)}
+                  className={isActive ? 'active' : ''}
+                  onClick={() => handleToggleBottomTab(id)}
                   style={{
-                    padding: '4px 10px',
-                    borderRadius: '6px',
-                    border: 'none',
-                    background: 'var(--accent-primary)',
-                    color: '#ffffff',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '5px 12px',
+                    background: isActive ? 'var(--accent-primary)' : 'var(--bg-card)',
+                    color: isActive ? '#ffffff' : 'var(--text-primary)',
+                    border: isActive
+                      ? '1px solid var(--border-active)'
+                      : '1px solid var(--border-subtle)',
+                    borderRadius: '5px',
+                    fontSize: '12px',
+                    fontWeight: isActive ? 'bold' : 500,
                     cursor: 'pointer',
-                    fontWeight: 'bold',
                   }}
                 >
-                  Cuantizar
+                  <Icon />
+                  <span>{label}</span>
                 </button>
+              );
+            })}
+          </div>
 
-                <span style={{ opacity: 0.35 }}>|</span>
+          {isBottomPanelOpen && (
+            <button
+              type="button"
+              onClick={() => setIsBottomPanelOpen(false)}
+              title="Cerrar cajetín"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '4px 8px',
+                borderRadius: '5px',
+                background: 'var(--bg-card)',
+                color: 'var(--text-dim)',
+                border: '1px solid var(--border-subtle)',
+                cursor: 'pointer',
+              }}
+            >
+              <svg
+                width="13"
+                height="13"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <polyline points="4 6 8 10 12 6" />
+              </svg>
+            </button>
+          )}
+        </div>
 
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span>
-                    {selectedNote ? 'Vel. nota' : 'Vel. base'}: <strong>{activeVelocity}</strong>
-                  </span>
-                  <input
-                    type="range"
-                    min={5}
-                    max={100}
-                    value={activeVelocity}
-                    onChange={(e) => handleChangeVelocity(Number(e.target.value))}
-                    style={{ width: '80px', accentColor: 'var(--accent-light)' }}
-                  />
-                </label>
-              </div>
+        {isBottomPanelOpen && (
+          <div
+            className="panel-content"
+            style={{
+              flex: 1,
+              overflow: 'hidden',
+              position: 'relative',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            {activeBottomTab === 'drum-rack' && (
+              <DrumRack
+                audioFiles={folderItems.filter((i) => i.kind === 'file').map((f) => f.handle)}
+                getAudioContext={getAudioContext}
+                zoom={zoom}
+                onSendDrumPattern={handleSendDrumPattern}
+              />
+            )}
 
+            {activeBottomTab === 'piano-roll' && (
               <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
                 <PianoRoll
                   audioFiles={folderItems
@@ -2658,8 +2900,15 @@ export const DawLayout = () => {
                   bpm={bpm}
                   playheadPosition={playheadPosition}
                   zoom={zoom}
+                  totalBeats={pianoRollTotalBeats}
                   tool={prTool}
+                  onChangeTool={setPrTool}
                   quantizeBeats={quantizeBeats}
+                  onChangeQuantizeBeats={setQuantizeBeats}
+                  quantizeOptions={QUANTIZE_BEAT_OPTIONS}
+                  activeVelocity={activeVelocity}
+                  isNoteVelocitySelected={Boolean(selectedNote)}
+                  onChangeVelocity={handleChangeVelocity}
                   defaultVelocity={defaultVelocity}
                   selectedNoteId={selectedNoteId}
                   onSelectNote={setSelectedNoteId}
@@ -2697,20 +2946,19 @@ export const DawLayout = () => {
                   }}
                 />
               </div>
-            </div>
-          )}
+            )}
 
-          {activeBottomTab === 'mixer' && (
-            <Mixer
-              tracks={tracks}
-              onUpdateTrack={updateTrack}
-              analysersRef={analysersRef}
-            />
-          )}
-        </div>
+            {activeBottomTab === 'mixer' && (
+              <Mixer
+                tracks={tracks}
+                onUpdateTrack={updateTrack}
+                analysersRef={analysersRef}
+              />
+            )}
+          </div>
+        )}
       </footer>
 
-      {/* MODAL DE AJUSTES DEL DAW (AUDIO IN/OUT + TEMAS DE COLOR COMPLETOS) */}
       {isSettingsOpen && (
         <div style={modalBackdropStyle} onClick={() => setIsSettingsOpen(false)}>
           <div
@@ -2722,7 +2970,7 @@ export const DawLayout = () => {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, color: 'var(--accent-light)' }}>
-                ⚙️ Ajustes de Bellaudio ({runtimeMode})
+                Ajustes de Bellaudio ({runtimeMode})
               </h3>
               <button
                 type="button"
@@ -2736,7 +2984,7 @@ export const DawLayout = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '14px' }}>
               <div>
                 <label style={modalLabelStyle}>
-                  🔊 Dispositivo de Salida de Audio (Altavoces / Cascos)
+                  Dispositivo de Salida de Audio (Altavoces / Cascos)
                 </label>
                 <select
                   value={selectedOutputId}
@@ -2754,7 +3002,7 @@ export const DawLayout = () => {
 
               <div>
                 <label style={modalLabelStyle}>
-                  🎙️ Dispositivo de Entrada de Audio (Micrófono / Interfaz)
+                  Dispositivo de Entrada de Audio (Micrófono / Interfaz)
                 </label>
                 <select
                   value={selectedInputId}
@@ -2771,7 +3019,7 @@ export const DawLayout = () => {
               </div>
 
               <div>
-                <label style={modalLabelStyle}>🎨 Tema Visual Completo del DAW</label>
+                <label style={modalLabelStyle}>Tema Visual Completo del DAW (Guardado automático)</label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                   {DAW_THEMES.map((theme) => (
                     <button
@@ -2831,7 +3079,7 @@ export const DawLayout = () => {
                     fontSize: '12px',
                   }}
                 >
-                  🔄 Detectar dispositivos
+                  Detectar dispositivos
                 </button>
                 <button
                   type="button"
@@ -2855,7 +3103,6 @@ export const DawLayout = () => {
         </div>
       )}
 
-      {/* MODAL DE ATAJOS DE TECLADO */}
       {isShortcutsOpen && (
         <div style={modalBackdropStyle} onClick={() => setIsShortcutsOpen(false)}>
           <div
@@ -2867,7 +3114,7 @@ export const DawLayout = () => {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h3 style={{ margin: 0, color: 'var(--accent-light)' }}>
-                ⌨️ Atajos de Teclado
+                Atajos de Teclado
               </h3>
               <button
                 type="button"
@@ -2889,6 +3136,9 @@ export const DawLayout = () => {
                 <strong>Espacio:</strong> Play / Pause
               </li>
               <li>
+                <strong>Ctrl + S:</strong> Guardar proyecto (.json)
+              </li>
+              <li>
                 <strong>Ctrl + Z / Ctrl + Y:</strong> Deshacer / Rehacer
               </li>
               <li>
@@ -2907,6 +3157,93 @@ export const DawLayout = () => {
                 <strong>Alt + Rueda ratón:</strong> Zoom vertical de pistas
               </li>
             </ul>
+          </div>
+        </div>
+      )}
+
+      {dialogModal && (
+        <div style={modalBackdropStyle} onClick={() => setDialogModal(null)}>
+          <div
+            style={{
+              ...modalCardStyle,
+              width: '400px',
+              border: '1px solid var(--accent-light)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, color: 'var(--accent-light)', fontSize: '15px' }}>
+                {dialogModal.title}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDialogModal(null)}
+                style={closeModalBtnStyle}
+              >
+                ✕
+              </button>
+            </div>
+            <p style={{ margin: '12px 0 18px', fontSize: '12.5px', lineHeight: '1.5' }}>
+              {dialogModal.message}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+              {dialogModal.type === 'confirm' && (
+                <button
+                  type="button"
+                  onClick={() => setDialogModal(null)}
+                  style={{
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-primary)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '6px',
+                    padding: '6px 12px',
+                    cursor: 'pointer',
+                    fontSize: '12px',
+                  }}
+                >
+                  Cancelar
+                </button>
+              )}
+              {dialogModal.secondaryLabel && (
+                <button
+                  type="button"
+                  onClick={dialogModal.onSecondary}
+                  style={{
+                    background: 'var(--bg-card-hover)',
+                    color: 'var(--text-primary)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '6px',
+                    padding: '6px 12px',
+                    cursor: 'pointer',
+                    fontSize: '12px',
+                  }}
+                >
+                  {dialogModal.secondaryLabel}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (dialogModal.onConfirm) {
+                    dialogModal.onConfirm();
+                  } else {
+                    setDialogModal(null);
+                  }
+                }}
+                style={{
+                  background: 'var(--accent-primary)',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '6px',
+                  padding: '6px 14px',
+                  cursor: 'pointer',
+                  fontSize: '12px',
+                  fontWeight: 'bold',
+                }}
+              >
+                {dialogModal.confirmLabel || 'Entendido'}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -2944,16 +3281,6 @@ const tinySecBtnStyle = {
   padding: '0 4px',
   cursor: 'pointer',
 };
-
-const tabBtnStyle = (active) => ({
-  padding: '6px 14px',
-  background: active ? 'var(--accent-primary)' : 'transparent',
-  color: active ? '#ffffff' : 'var(--text-primary)',
-  border: 'none',
-  borderRadius: '4px',
-  fontWeight: 'bold',
-  cursor: 'pointer',
-});
 
 const modalBackdropStyle = {
   position: 'fixed',

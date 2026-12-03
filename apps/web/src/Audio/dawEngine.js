@@ -20,6 +20,26 @@ const NOTE_SEMITONES = {
   B: 11,
 };
 
+// Mapeo directo entre los semitonos que envía DrumRack (0, 2, 4, 5, 7, 9, 11, 12) y los 8 instrumentos
+const SEMITONE_TO_DRUM_ID = {
+  0: 0,  // Kick
+  2: 1,  // Snare
+  4: 2,  // Hi-Hat Cerrado
+  5: 3,  // Hi-Hat Abierto
+  7: 4,  // Clap
+  9: 5,  // Rim
+  11: 6, // Tom Low
+  12: 7, // Crash / FX
+};
+
+function resolveDrumPadId(rawValue = 0) {
+  const num = Number(rawValue) || 0;
+  if (num in SEMITONE_TO_DRUM_ID) {
+    return SEMITONE_TO_DRUM_ID[num];
+  }
+  return ((Math.round(num) % 8) + 8) % 8;
+}
+
 export function noteNameToFreq(noteName = "C4") {
   if (typeof noteName === "number" && Number.isFinite(noteName)) {
     return 440 * Math.pow(2, (noteName - 69) / 12);
@@ -52,6 +72,7 @@ class BellAudioEngine {
     this.sampleBuffers = new Map();
     this.activeNodes = [];
     this.analysersRef = {};
+    this.noiseBufferCache = new WeakMap();
   }
 
   getAnalysersRef() {
@@ -72,6 +93,20 @@ class BellAudioEngine {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  _getNoiseBuffer(ctx, durationSec = 1.0) {
+    if (this.noiseBufferCache.has(ctx)) {
+      return this.noiseBufferCache.get(ctx);
+    }
+    const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const channel = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      channel[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBufferCache.set(ctx, buffer);
+    return buffer;
   }
 
   setMasterVolume(value = 0.85) {
@@ -97,36 +132,317 @@ class BellAudioEngine {
     return decoded;
   }
 
-  previewSemitone(semitone = 0, durationSec = 0.25, gainLevel = 0.25) {
+  _renderWarmKeyVoice(
+    ctx,
+    out,
+    {
+      freq = 261.63,
+      startTime = 0,
+      durationSec = 0.35,
+      peakGain = 0.25,
+      velNorm = 0.85,
+      pan = 0,
+      registerNodes = false,
+    }
+  ) {
+    const dur = Math.max(0.05, Number(durationSec) || 0.35);
+    const releaseSec = 0.14;
+
+    // Parcial 1: fundamental cálida (sine)
+    const bodyOsc = ctx.createOscillator();
+    bodyOsc.type = "sine";
+    bodyOsc.frequency.setValueAtTime(freq, startTime);
+
+    // Parcial 2: timbre armónico tipo piano eléctrico con ligera desafinación orgánica
+    const tineOsc = ctx.createOscillator();
+    tineOsc.type = "triangle";
+    tineOsc.frequency.setValueAtTime(freq * 2, startTime);
+    tineOsc.detune.setValueAtTime(4, startTime);
+
+    const tineGain = ctx.createGain();
+    tineGain.gain.setValueAtTime(0.18 + velNorm * 0.16, startTime);
+    tineGain.gain.exponentialRampToValueAtTime(0.02, startTime + Math.min(0.28, dur * 0.7));
+
+    // Filtro paso bajo dinámico: abre en el ataque y cierra suavemente para quitar brillo metálico
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    const openCutoff = Math.min(5200, Math.max(650, freq * (2.6 + velNorm * 3.4)));
+    const sustainCutoff = Math.min(2400, Math.max(380, freq * 1.9));
+    filter.frequency.setValueAtTime(openCutoff, startTime);
+    filter.frequency.exponentialRampToValueAtTime(
+      sustainCutoff,
+      startTime + Math.min(0.24, dur * 0.65)
+    );
+    filter.Q.setValueAtTime(0.9, startTime);
+
+    // Envolvente ADSR suave sin clics
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, startTime);
+    env.gain.linearRampToValueAtTime(Math.max(0.001, peakGain), startTime + 0.014);
+    env.gain.exponentialRampToValueAtTime(
+      Math.max(0.0008, peakGain * 0.62),
+      startTime + dur * 0.55
+    );
+    env.gain.setValueAtTime(Math.max(0.0008, peakGain * 0.55), startTime + dur);
+    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur + releaseSec);
+
+    bodyOsc.connect(filter);
+    tineOsc.connect(tineGain);
+    tineGain.connect(filter);
+    filter.connect(env);
+
+    if (pan !== 0 && ctx.createStereoPanner) {
+      const panner = ctx.createStereoPanner();
+      panner.pan.setValueAtTime(Math.max(-1, Math.min(1, Number(pan) || 0)), startTime);
+      env.connect(panner);
+      panner.connect(out);
+    } else {
+      env.connect(out);
+    }
+
+    const stopAt = startTime + dur + releaseSec + 0.02;
+    bodyOsc.start(startTime);
+    tineOsc.start(startTime);
+    bodyOsc.stop(stopAt);
+    tineOsc.stop(stopAt);
+
+    if (registerNodes) {
+      this.activeNodes.push(bodyOsc, tineOsc);
+    }
+  }
+
+  _renderDrumVoice(
+    ctx,
+    out,
+    { padId = 0, startTime = 0, level = 0.85, registerNodes = false }
+  ) {
+    const noiseBuf = this._getNoiseBuffer(ctx, 1.0);
+    const pushNode = (node) => {
+      if (registerNodes) this.activeNodes.push(node);
+    };
+
+    // 0: Kick cálido con pegada y sub grave limpio
+    if (padId === 0) {
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(132, startTime);
+      osc.frequency.exponentialRampToValueAtTime(46, startTime + 0.14);
+
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(320, startTime);
+
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.linearRampToValueAtTime(Math.max(0.001, 0.92 * level), startTime + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.28);
+
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(out);
+      osc.start(startTime);
+      osc.stop(startTime + 0.3);
+      pushNode(osc);
+      return;
+    }
+
+    // 1: Snare con cuerpo medio + bordón de ruido filtrado
+    if (padId === 1) {
+      const bodyOsc = ctx.createOscillator();
+      const bodyGain = ctx.createGain();
+      bodyOsc.type = "triangle";
+      bodyOsc.frequency.setValueAtTime(185, startTime);
+      bodyOsc.frequency.exponentialRampToValueAtTime(92, startTime + 0.09);
+
+      bodyGain.gain.setValueAtTime(Math.max(0.001, 0.45 * level), startTime);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.12);
+      bodyOsc.connect(bodyGain);
+      bodyGain.connect(out);
+      bodyOsc.start(startTime);
+      bodyOsc.stop(startTime + 0.13);
+      pushNode(bodyOsc);
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(1750, startTime);
+      bp.Q.setValueAtTime(0.85, startTime);
+
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(Math.max(0.001, 0.55 * level), startTime);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.18);
+
+      noise.connect(bp);
+      bp.connect(noiseGain);
+      noiseGain.connect(out);
+      noise.start(startTime);
+      noise.stop(startTime + 0.19);
+      pushNode(noise);
+      return;
+    }
+
+    // 2: Hi-Hat Cerrado (corto, seco y apretado)
+    if (padId === 2) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.setValueAtTime(7600, startTime);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(12500, startTime);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(Math.max(0.001, 0.34 * level), startTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.055);
+
+      noise.connect(hp);
+      hp.connect(lp);
+      lp.connect(gain);
+      gain.connect(out);
+      noise.start(startTime);
+      noise.stop(startTime + 0.065);
+      pushNode(noise);
+      return;
+    }
+
+    // 3: Hi-Hat Abierto (cola larga y aireada, bien distinta al cerrado)
+    if (padId === 3) {
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.setValueAtTime(5600, startTime);
+
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(11200, startTime);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(Math.max(0.001, 0.36 * level), startTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.29);
+
+      noise.connect(hp);
+      hp.connect(lp);
+      lp.connect(gain);
+      gain.connect(out);
+      noise.start(startTime);
+      noise.stop(startTime + 0.31);
+      pushNode(noise);
+      return;
+    }
+
+    // 4: Clap con doble ráfaga orgánica
+    if (padId === 4) {
+      [0, 0.014].forEach((offset, idx) => {
+        const noise = ctx.createBufferSource();
+        noise.buffer = noiseBuf;
+
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(1400, startTime + offset);
+        bp.Q.setValueAtTime(1.1, startTime + offset);
+
+        const gain = ctx.createGain();
+        const peak = idx === 0 ? 0.35 : 0.52;
+        gain.gain.setValueAtTime(Math.max(0.001, peak * level), startTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + offset + 0.16);
+
+        noise.connect(bp);
+        bp.connect(gain);
+        gain.connect(out);
+        noise.start(startTime + offset);
+        noise.stop(startTime + offset + 0.17);
+        pushNode(noise);
+      });
+      return;
+    }
+
+    // 5: Rimshot orgánico
+    if (padId === 5) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(420, startTime);
+      osc.frequency.exponentialRampToValueAtTime(190, startTime + 0.05);
+
+      gain.gain.setValueAtTime(Math.max(0.001, 0.44 * level), startTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.065);
+
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(startTime);
+      osc.stop(startTime + 0.075);
+      pushNode(osc);
+      return;
+    }
+
+    // 6: Tom Low grave y redondo
+    if (padId === 6) {
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(110, startTime);
+      osc.frequency.exponentialRampToValueAtTime(58, startTime + 0.2);
+
+      lp.type = "lowpass";
+      lp.frequency.setValueAtTime(380, startTime);
+
+      gain.gain.setValueAtTime(Math.max(0.001, 0.76 * level), startTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.24);
+
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(out);
+      osc.start(startTime);
+      osc.stop(startTime + 0.25);
+      pushNode(osc);
+      return;
+    }
+
+    // 7: Crash / FX suave
+    const noise = ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.setValueAtTime(3800, startTime);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(Math.max(0.001, 0.26 * level), startTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.45);
+
+    noise.connect(hp);
+    hp.connect(gain);
+    gain.connect(out);
+    noise.start(startTime);
+    noise.stop(startTime + 0.47);
+    pushNode(noise);
+  }
+
+  previewSemitone(semitone = 0, durationSec = 0.28, gainLevel = 0.28) {
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
 
-    const now = ctx.currentTime;
     const freq = semitoneToFreq(semitone, 60);
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const env = ctx.createGain();
+    const peak = Math.max(0.01, Math.min(0.75, (Number(gainLevel) || 0.28) * 0.65));
 
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(freq, now);
-
-    filter.type = "lowpass";
-    filter.frequency.setValueAtTime(Math.min(12000, freq * 3.5), now);
-
-    const dur = Math.max(0.04, Number(durationSec) || 0.25);
-    const peak = Math.max(0.001, Math.min(0.8, Number(gainLevel) || 0.25));
-
-    env.gain.setValueAtTime(0.0001, now);
-    env.gain.linearRampToValueAtTime(peak, now + 0.01);
-    env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-    osc.connect(filter);
-    filter.connect(env);
-    env.connect(this.masterGain);
-
-    osc.start(now);
-    osc.stop(now + dur + 0.02);
-    this.activeNodes.push(osc);
+    this._renderWarmKeyVoice(ctx, this.masterGain, {
+      freq,
+      startTime: ctx.currentTime,
+      durationSec: Math.max(0.08, Number(durationSec) || 0.28),
+      peakGain: peak,
+      velNorm: Math.min(1, peak / 0.5),
+      pan: 0,
+      registerNodes: true,
+    });
   }
 
   playSynthNote(
@@ -134,7 +450,6 @@ class BellAudioEngine {
     {
       durationSec = 0.35,
       velocity = 85,
-      waveform = "triangle",
       trackGain = 0.8,
       pan = 0,
       time = null,
@@ -156,58 +471,18 @@ class BellAudioEngine {
     const velGain = velocityToGain(velocity);
     const peakGain = Math.max(
       0.001,
-      velGain * Math.max(0, Math.min(1.2, trackGain)) * 0.35
+      velGain * Math.max(0, Math.min(1.2, trackGain)) * 0.42
     );
 
-    const osc = ctx.createOscillator();
-    const subOsc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const env = ctx.createGain();
-    const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-
-    osc.type = waveform;
-    osc.frequency.setValueAtTime(freq, startTime);
-
-    subOsc.type = "sine";
-    subOsc.frequency.setValueAtTime(freq * 0.5, startTime);
-
-    const subGain = ctx.createGain();
-    subGain.gain.value = 0.22;
-
-    filter.type = "lowpass";
-    filter.frequency.setValueAtTime(
-      Math.min(14000, freq * (2.5 + velGain * 4.5)),
-      startTime
-    );
-    filter.Q.value = 1.6;
-
-    const dur = Math.max(0.04, Number(durationSec) || 0.35);
-    env.gain.setValueAtTime(0.0001, startTime);
-    env.gain.linearRampToValueAtTime(peakGain, startTime + 0.012);
-    env.gain.exponentialRampToValueAtTime(peakGain * 0.65, startTime + dur * 0.45);
-    env.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
-
-    osc.connect(filter);
-    subOsc.connect(subGain);
-    subGain.connect(filter);
-    filter.connect(env);
-
-    if (panner) {
-      panner.pan.setValueAtTime(
-        Math.max(-1, Math.min(1, Number(pan) || 0)),
-        startTime
-      );
-      env.connect(panner);
-      panner.connect(out);
-    } else {
-      env.connect(out);
-    }
-
-    osc.start(startTime);
-    subOsc.start(startTime);
-    osc.stop(startTime + dur + 0.02);
-    subOsc.stop(startTime + dur + 0.02);
-    this.activeNodes.push(osc, subOsc);
+    this._renderWarmKeyVoice(ctx, out, {
+      freq,
+      startTime,
+      durationSec,
+      peakGain,
+      velNorm: velGain,
+      pan,
+      registerNodes: true,
+    });
   }
 
   playDrumPad(
@@ -218,8 +493,9 @@ class BellAudioEngine {
     const out = destination || this.masterGain;
     if (!ctx || !out) return;
 
+    const resolvedPadId = resolveDrumPadId(padIndex);
     const startTime = time ?? ctx.currentTime;
-    const sample = this.sampleBuffers.get(`pad-${padIndex}`);
+    const sample = this.sampleBuffers.get(`pad-${resolvedPadId}`);
     const level = velocityToGain(velocity) * Math.max(0, Math.min(1.2, trackGain));
 
     if (sample) {
@@ -234,62 +510,12 @@ class BellAudioEngine {
       return;
     }
 
-    if (padIndex % 4 === 0) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(145, startTime);
-      osc.frequency.exponentialRampToValueAtTime(42, startTime + 0.14);
-      gain.gain.setValueAtTime(Math.max(0.001, 0.7 * level), startTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.22);
-      osc.connect(gain);
-      gain.connect(out);
-      osc.start(startTime);
-      osc.stop(startTime + 0.24);
-      this.activeNodes.push(osc);
-    } else if (padIndex % 4 === 1) {
-      const bufferSize = Math.floor(ctx.sampleRate * 0.14);
-      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        data[i] = Math.random() * 2 - 1;
-      }
-      const noise = ctx.createBufferSource();
-      noise.buffer = noiseBuffer;
-      const filter = ctx.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.value = 1850;
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(Math.max(0.001, 0.45 * level), startTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.14);
-      noise.connect(filter);
-      filter.connect(gain);
-      gain.connect(out);
-      noise.start(startTime);
-      noise.stop(startTime + 0.15);
-      this.activeNodes.push(noise);
-    } else {
-      const bufferSize = Math.floor(ctx.sampleRate * 0.05);
-      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = noiseBuffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        data[i] = Math.random() * 2 - 1;
-      }
-      const noise = ctx.createBufferSource();
-      noise.buffer = noiseBuffer;
-      const filter = ctx.createBiquadFilter();
-      filter.type = "highpass";
-      filter.frequency.value = 6500;
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(Math.max(0.001, 0.25 * level), startTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.05);
-      noise.connect(filter);
-      filter.connect(gain);
-      gain.connect(out);
-      noise.start(startTime);
-      noise.stop(startTime + 0.06);
-      this.activeNodes.push(noise);
-    }
+    this._renderDrumVoice(ctx, out, {
+      padId: resolvedPadId,
+      startTime,
+      level,
+      registerNodes: true,
+    });
   }
 
   playMetronomeClick({ accent = false, time = null } = {}) {
@@ -503,7 +729,6 @@ class BellAudioEngine {
             this.playSynthNote(freqOrPitch, {
               durationSec: durSec,
               velocity: vel,
-              waveform: track.waveform || "triangle",
               trackGain: 1,
               pan: 0,
               time: now + delaySec,
@@ -558,34 +783,29 @@ class BellAudioEngine {
           const velGain = velocityToGain(vel);
 
           if (isDrumTrack) {
-            const osc = offline.createOscillator();
-            const env = offline.createGain();
-            osc.type = "sine";
-            osc.frequency.setValueAtTime(140, startSec);
-            osc.frequency.exponentialRampToValueAtTime(42, startSec + 0.14);
-            env.gain.setValueAtTime(0.001, startSec);
-            env.gain.exponentialRampToValueAtTime(Math.max(0.001, 0.7 * velGain), startSec + 0.01);
-            env.gain.exponentialRampToValueAtTime(0.0001, startSec + 0.22);
-            osc.connect(env);
-            env.connect(input);
-            osc.start(startSec);
-            osc.stop(startSec + 0.24);
+            const resolvedPadId = resolveDrumPadId(
+              note.pad ?? note.padIndex ?? note.semitone ?? 0
+            );
+            this._renderDrumVoice(offline, input, {
+              padId: resolvedPadId,
+              startTime: startSec,
+              level: velGain,
+              registerNodes: false,
+            });
           } else {
             const freq =
               typeof note.semitone === "number"
                 ? semitoneToFreq(note.semitone, 60)
                 : noteNameToFreq(note.pitch || note.note || "C4");
-            const osc = offline.createOscillator();
-            const env = offline.createGain();
-            osc.type = track.waveform || "triangle";
-            osc.frequency.setValueAtTime(freq, startSec);
-            env.gain.setValueAtTime(0.0001, startSec);
-            env.gain.linearRampToValueAtTime(Math.max(0.001, 0.34 * velGain), startSec + 0.012);
-            env.gain.exponentialRampToValueAtTime(0.0001, startSec + durSec);
-            osc.connect(env);
-            env.connect(input);
-            osc.start(startSec);
-            osc.stop(startSec + durSec + 0.02);
+            this._renderWarmKeyVoice(offline, input, {
+              freq,
+              startTime: startSec,
+              durationSec: durSec,
+              peakGain: Math.max(0.001, 0.42 * velGain),
+              velNorm: velGain,
+              pan: 0,
+              registerNodes: false,
+            });
           }
         });
       });
