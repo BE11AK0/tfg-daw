@@ -2,6 +2,9 @@
   --bg-app: #0c0714;
   --bg-bar: #130b20;
   --bg-surface: #170e26;
+  --bg-timeline: #0f0919;
+  --bg-lane: #110a1d;
+  --bg-input: #10091b;
   --bg-card: #1d1230;
   --bg-card-hover: #25173d;
   --border-subtle: rgba(168, 85, 247, 0.2);
@@ -11,6 +14,21 @@
   --purple-500: #9333ea;
   --purple-600: #7e22ce;
   --purple-400: #c084fc;
+  --accent-primary: #9333ea;
+  --accent-light: #c084fc;
+  --accent-dark: #7e22ce;
+  --bg-panel: #170e26;
+  --border-color: rgba(168, 85, 247, 0.2);
+  --text-primary: #f4ecff;
+  --text-secondary: #b7a5d9;
+  --playhead-color: #e9d5ff;
+  --grid-line: rgba(192, 132, 252, 0.18);
+  --clip-bg: rgba(126, 34, 206, 0.52);
+  --clip-selected-bg: rgba(147, 51, 234, 0.68);
+  --hover-tint: rgba(147, 51, 234, 0.18);
+  --active-tint: rgba(147, 51, 234, 0.35);
+  --track-color-1: #9333ea;
+  --track-color-4: #c084fc;
 }
 
 * {
@@ -36,16 +54,16 @@ body,
 }
 
 *::-webkit-scrollbar-track {
-  background: #0f0919;
+  background: var(--bg-timeline);
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(147, 51, 234, 0.38);
+  background: var(--purple-600);
   border-radius: 999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(192, 132, 252, 0.65);
+  background: var(--purple-400);
 }
 
 .daw-container {
@@ -56,6 +74,7 @@ body,
   background: var(--bg-app);
   color: var(--text-main);
   overflow: hidden;
+  transition: background 180ms ease, color 180ms ease;
 }
 
 /* Barra superior estilo estudio: compacta, alineada y clara */
@@ -100,7 +119,7 @@ body,
 
 .btn-transport.active-play {
   background: var(--purple-500);
-  border-color: #e9d5ff;
+  border-color: var(--purple-400);
   color: #ffffff;
 }
 
@@ -111,7 +130,7 @@ body,
   align-items: center;
   gap: 6px;
   border-radius: 5px;
-  background: #10091b;
+  background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   font-size: 11px;
   color: var(--text-dim);
@@ -124,7 +143,7 @@ body,
   padding: 0 5px;
   border-radius: 4px;
   border: 1px solid var(--border-subtle);
-  background: #180e29;
+  background: var(--bg-surface);
   color: var(--text-main);
   font-size: 11px;
   font-weight: 600;
@@ -144,12 +163,12 @@ body,
 }
 
 .presence-badge {
-  height: 26px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 6px;
   display: inline-flex;
   align-items: center;
   border-radius: 5px;
-  background: #190f2b;
+  background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   font-size: 11px;
   color: var(--text-dim);
@@ -253,7 +272,7 @@ body,
   padding: 0 8px;
   border-radius: 5px;
   border: 1px solid var(--border-subtle);
-  background: #10091b;
+  background: var(--bg-input);
   color: var(--text-main);
   font-size: 11px;
   outline: none;
@@ -267,7 +286,7 @@ body,
   flex: 1;
   min-height: 0;
   border-radius: 5px;
-  background: #10091b;
+  background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   padding: 4px;
 }
@@ -294,16 +313,16 @@ body,
 }
 
 .file-list li:hover {
-  background: rgba(147, 51, 234, 0.18);
+  background: var(--hover-tint);
 }
 
 .file-list li.is-folder {
-  color: #d8b4fe;
+  color: var(--purple-400);
   font-weight: 600;
 }
 
 .file-list li.playing {
-  background: rgba(147, 51, 234, 0.35);
+  background: var(--active-tint);
   border: 1px solid var(--border-active);
 }
 
@@ -327,7 +346,7 @@ body,
 
 /* Línea de tiempo y arreglo */
 .daw-timeline {
-  background: #0f0919;
+  background: var(--bg-timeline);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -359,9 +378,14 @@ body,
   transition: background 120ms ease, border-color 120ms ease;
 }
 
-.btn-add-track:hover {
+.btn-add-track:hover:not(:disabled) {
   background: var(--bg-card-hover);
   border-color: var(--purple-400);
+}
+
+.btn-add-track:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .timeline-shortcuts {
@@ -389,6 +413,9 @@ body,
   justify-content: space-between;
   gap: 4px;
   user-select: none;
+  position: sticky;
+  left: 0;
+  z-index: 15;
 }
 
 .track-header-top {
@@ -401,7 +428,7 @@ body,
 .track-name-input-custom {
   width: 100%;
   min-width: 0;
-  background: #10091b;
+  background: var(--bg-input);
   color: var(--text-main);
   border: 1px solid transparent;
   border-radius: 3px;
@@ -443,7 +470,7 @@ body,
 .btn-ctrl-tiny.active-solo {
   background: var(--purple-500);
   color: #ffffff;
-  border-color: #f3e8ff;
+  border-color: var(--purple-400);
 }
 
 .track-header-bottom {
@@ -480,7 +507,8 @@ body,
 .track-lane {
   position: relative;
   border-bottom: 1px solid var(--border-subtle);
-  background-color: #110a1d;
+  background-color: var(--bg-lane);
+  background-image: linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) !important;
 }
 
 .track-lane.is-muted {
@@ -492,7 +520,7 @@ body,
   top: 0;
   bottom: 0;
   width: 2px;
-  background: #e9d5ff;
+  background: var(--playhead-color);
   pointer-events: none;
   z-index: 20;
 }
@@ -502,8 +530,8 @@ body,
   top: 5px;
   bottom: 5px;
   border-radius: 5px;
-  background: rgba(126, 34, 206, 0.52);
-  border: 1px solid rgba(192, 132, 252, 0.5);
+  background: var(--clip-bg);
+  border: 1px solid var(--border-active);
   overflow: hidden;
   cursor: grab;
   user-select: none;
@@ -514,22 +542,22 @@ body,
 }
 
 .timeline-clip.selected {
-  background: rgba(147, 51, 234, 0.68);
-  border-color: #faf5ff;
+  background: var(--clip-selected-bg);
+  border-color: var(--text-main);
 }
 
 .clip-header-bar {
   position: relative;
   z-index: 2;
   padding: 2px 10px 2px 6px;
-  background: rgba(12, 7, 20, 0.55);
+  background: rgba(0, 0, 0, 0.42);
 }
 
 .clip-title {
   display: block;
   font-size: 10px;
   font-weight: 700;
-  color: #faf5ff;
+  color: #ffffff;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -563,5 +591,5 @@ body,
 }
 
 .panel-tabs button:hover {
-  background: rgba(147, 51, 234, 0.2) !important;
+  background: var(--hover-tint) !important;
 }

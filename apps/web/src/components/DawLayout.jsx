@@ -27,6 +27,225 @@ const QUANTIZE_BEAT_OPTIONS = [
   { label: '1/32', beats: 0.125 },
 ];
 
+const DAW_THEMES = [
+  {
+    id: 'purple',
+    name: 'Morado Estudio (Default)',
+    vars: {
+      '--bg-app': '#0c0714',
+      '--bg-bar': '#130b20',
+      '--bg-surface': '#170e26',
+      '--bg-timeline': '#0f0919',
+      '--bg-lane': '#110a1d',
+      '--bg-input': '#10091b',
+      '--bg-card': '#1d1230',
+      '--bg-card-hover': '#25173d',
+      '--bg-panel': '#170e26',
+      '--border-subtle': 'rgba(168, 85, 247, 0.22)',
+      '--border-active': 'rgba(192, 132, 252, 0.65)',
+      '--border-color': 'rgba(168, 85, 247, 0.22)',
+      '--text-main': '#f4ecff',
+      '--text-primary': '#f4ecff',
+      '--text-dim': '#b7a5d9',
+      '--text-secondary': '#b7a5d9',
+      '--purple-500': '#9333ea',
+      '--purple-600': '#7e22ce',
+      '--purple-400': '#c084fc',
+      '--accent-primary': '#9333ea',
+      '--accent-light': '#c084fc',
+      '--accent-dark': '#7e22ce',
+      '--playhead-color': '#e9d5ff',
+      '--grid-line': 'rgba(192, 132, 252, 0.18)',
+      '--clip-bg': 'rgba(126, 34, 206, 0.52)',
+      '--clip-selected-bg': 'rgba(147, 51, 234, 0.68)',
+      '--hover-tint': 'rgba(147, 51, 234, 0.18)',
+      '--active-tint': 'rgba(147, 51, 234, 0.35)',
+      '--track-color-1': '#9333ea',
+      '--track-color-4': '#c084fc',
+    },
+  },
+  {
+    id: 'emerald',
+    name: 'Esmeralda Analógico',
+    vars: {
+      '--bg-app': '#06110d',
+      '--bg-bar': '#0a1c15',
+      '--bg-surface': '#0e241b',
+      '--bg-timeline': '#081711',
+      '--bg-lane': '#0b1e16',
+      '--bg-input': '#091812',
+      '--bg-card': '#133025',
+      '--bg-card-hover': '#183d2f',
+      '--bg-panel': '#0e241b',
+      '--border-subtle': 'rgba(16, 185, 129, 0.24)',
+      '--border-active': 'rgba(52, 211, 153, 0.68)',
+      '--border-color': 'rgba(16, 185, 129, 0.24)',
+      '--text-main': '#ecfdf5',
+      '--text-primary': '#ecfdf5',
+      '--text-dim': '#86efac',
+      '--text-secondary': '#86efac',
+      '--purple-500': '#059669',
+      '--purple-600': '#047857',
+      '--purple-400': '#34d399',
+      '--accent-primary': '#059669',
+      '--accent-light': '#34d399',
+      '--accent-dark': '#047857',
+      '--playhead-color': '#fde047',
+      '--grid-line': 'rgba(52, 211, 153, 0.18)',
+      '--clip-bg': 'rgba(4, 120, 87, 0.52)',
+      '--clip-selected-bg': 'rgba(5, 150, 105, 0.72)',
+      '--hover-tint': 'rgba(16, 185, 129, 0.18)',
+      '--active-tint': 'rgba(16, 185, 129, 0.35)',
+      '--track-color-1': '#10b981',
+      '--track-color-4': '#34d399',
+    },
+  },
+  {
+    id: 'amber',
+    name: 'Ámbar Vintage',
+    vars: {
+      '--bg-app': '#120c06',
+      '--bg-bar': '#1c130a',
+      '--bg-surface': '#24180d',
+      '--bg-timeline': '#160f08',
+      '--bg-lane': '#1b1209',
+      '--bg-input': '#171008',
+      '--bg-card': '#302011',
+      '--bg-card-hover': '#3d2916',
+      '--bg-panel': '#24180d',
+      '--border-subtle': 'rgba(245, 158, 11, 0.24)',
+      '--border-active': 'rgba(251, 191, 36, 0.68)',
+      '--border-color': 'rgba(245, 158, 11, 0.24)',
+      '--text-main': '#fffbeb',
+      '--text-primary': '#fffbeb',
+      '--text-dim': '#fcd34d',
+      '--text-secondary': '#fcd34d',
+      '--purple-500': '#d97706',
+      '--purple-600': '#b45309',
+      '--purple-400': '#fbbf24',
+      '--accent-primary': '#d97706',
+      '--accent-light': '#fbbf24',
+      '--accent-dark': '#b45309',
+      '--playhead-color': '#fb7185',
+      '--grid-line': 'rgba(251, 191, 36, 0.18)',
+      '--clip-bg': 'rgba(180, 83, 9, 0.52)',
+      '--clip-selected-bg': 'rgba(217, 119, 6, 0.72)',
+      '--hover-tint': 'rgba(245, 158, 11, 0.18)',
+      '--active-tint': 'rgba(245, 158, 11, 0.35)',
+      '--track-color-1': '#f59e0b',
+      '--track-color-4': '#fbbf24',
+    },
+  },
+  {
+    id: 'cyan',
+    name: 'Cian Neón',
+    vars: {
+      '--bg-app': '#060f17',
+      '--bg-bar': '#0a1724',
+      '--bg-surface': '#0e1f30',
+      '--bg-timeline': '#08131d',
+      '--bg-lane': '#0b1926',
+      '--bg-input': '#09141f',
+      '--bg-card': '#132940',
+      '--bg-card-hover': '#183452',
+      '--bg-panel': '#0e1f30',
+      '--border-subtle': 'rgba(14, 165, 233, 0.24)',
+      '--border-active': 'rgba(56, 189, 248, 0.68)',
+      '--border-color': 'rgba(14, 165, 233, 0.24)',
+      '--text-main': '#f0f9ff',
+      '--text-primary': '#f0f9ff',
+      '--text-dim': '#7dd3fc',
+      '--text-secondary': '#7dd3fc',
+      '--purple-500': '#0284c7',
+      '--purple-600': '#0369a1',
+      '--purple-400': '#38bdf8',
+      '--accent-primary': '#0284c7',
+      '--accent-light': '#38bdf8',
+      '--accent-dark': '#0369a1',
+      '--playhead-color': '#f43f5e',
+      '--grid-line': 'rgba(56, 189, 248, 0.18)',
+      '--clip-bg': 'rgba(3, 105, 161, 0.52)',
+      '--clip-selected-bg': 'rgba(2, 132, 199, 0.72)',
+      '--hover-tint': 'rgba(14, 165, 233, 0.18)',
+      '--active-tint': 'rgba(14, 165, 233, 0.35)',
+      '--track-color-1': '#0ea5e9',
+      '--track-color-4': '#38bdf8',
+    },
+  },
+  {
+    id: 'crimson',
+    name: 'Carmesí MPC',
+    vars: {
+      '--bg-app': '#14070a',
+      '--bg-bar': '#1f0b10',
+      '--bg-surface': '#260e14',
+      '--bg-timeline': '#18090c',
+      '--bg-lane': '#1d0b0f',
+      '--bg-input': '#19090d',
+      '--bg-card': '#33121a',
+      '--bg-card-hover': '#401721',
+      '--bg-panel': '#260e14',
+      '--border-subtle': 'rgba(244, 63, 94, 0.24)',
+      '--border-active': 'rgba(251, 113, 133, 0.68)',
+      '--border-color': 'rgba(244, 63, 94, 0.24)',
+      '--text-main': '#fff1f2',
+      '--text-primary': '#fff1f2',
+      '--text-dim': '#fda4af',
+      '--text-secondary': '#fda4af',
+      '--purple-500': '#e11d48',
+      '--purple-600': '#be123c',
+      '--purple-400': '#fb7185',
+      '--accent-primary': '#e11d48',
+      '--accent-light': '#fb7185',
+      '--accent-dark': '#be123c',
+      '--playhead-color': '#38bdf8',
+      '--grid-line': 'rgba(251, 113, 133, 0.18)',
+      '--clip-bg': 'rgba(190, 18, 60, 0.52)',
+      '--clip-selected-bg': 'rgba(225, 29, 72, 0.72)',
+      '--hover-tint': 'rgba(244, 63, 94, 0.18)',
+      '--active-tint': 'rgba(244, 63, 94, 0.35)',
+      '--track-color-1': '#f43f5e',
+      '--track-color-4': '#fb7185',
+    },
+  },
+  {
+    id: 'daylight',
+    name: 'Modo Claro Estudio',
+    vars: {
+      '--bg-app': '#f3e8ff',
+      '--bg-bar': '#e9d5ff',
+      '--bg-surface': '#f5f3ff',
+      '--bg-timeline': '#faf5ff',
+      '--bg-lane': '#ffffff',
+      '--bg-input': '#ffffff',
+      '--bg-card': '#ede9fe',
+      '--bg-card-hover': '#ddd6fe',
+      '--bg-panel': '#e9d5ff',
+      '--border-subtle': 'rgba(126, 34, 206, 0.24)',
+      '--border-active': 'rgba(126, 34, 206, 0.65)',
+      '--border-color': 'rgba(126, 34, 206, 0.24)',
+      '--text-main': '#1e1b4b',
+      '--text-primary': '#1e1b4b',
+      '--text-dim': '#5b21b6',
+      '--text-secondary': '#5b21b6',
+      '--purple-500': '#7c3aed',
+      '--purple-600': '#6d28d9',
+      '--purple-400': '#8b5cf6',
+      '--accent-primary': '#7c3aed',
+      '--accent-light': '#8b5cf6',
+      '--accent-dark': '#6d28d9',
+      '--playhead-color': '#e11d48',
+      '--grid-line': 'rgba(126, 34, 206, 0.18)',
+      '--clip-bg': 'rgba(124, 58, 237, 0.28)',
+      '--clip-selected-bg': 'rgba(124, 58, 237, 0.48)',
+      '--hover-tint': 'rgba(124, 58, 237, 0.14)',
+      '--active-tint': 'rgba(124, 58, 237, 0.26)',
+      '--track-color-1': '#7c3aed',
+      '--track-color-4': '#9333ea',
+    },
+  },
+];
+
 function isTauriRuntime() {
   if (typeof window === 'undefined') return false;
   return Boolean(window.__TAURI_INTERNALS__ || window.__TAURI__);
@@ -48,9 +267,44 @@ function cloneSnapshot(tracks, sections, loopState) {
   };
 }
 
+const createInitialTracks = () => [
+  {
+    id: 1,
+    name: 'Pista 1: Drums',
+    color: 'var(--track-color-1)',
+    volume: 0.8,
+    pan: 0,
+    eqLow: 0,
+    eqMid: 0,
+    eqHigh: 0,
+    delayTime: 0,
+    reverbSend: 0,
+    sidechain: 0,
+    muted: false,
+    solo: false,
+    clips: [],
+  },
+  {
+    id: 2,
+    name: 'Pista 2: Synth MIDI',
+    color: 'var(--track-color-4)',
+    volume: 0.7,
+    pan: 0,
+    eqLow: 0,
+    eqMid: 0,
+    eqHigh: 0,
+    delayTime: 0,
+    reverbSend: 0,
+    sidechain: 0,
+    muted: false,
+    solo: false,
+    clips: [],
+  },
+];
+
 const AudioWaveform = ({
   audioBuffer,
-  color = '#c084fc',
+  color = 'var(--accent-light)',
   originalWidth,
   clipWidth,
   clipOffset = 0,
@@ -63,8 +317,15 @@ const AudioWaveform = ({
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
 
+    const resolvedColor =
+      typeof color === 'string' && color.startsWith('var(')
+        ? getComputedStyle(document.documentElement)
+            .getPropertyValue(color.slice(4, -1).trim())
+            .trim() || '#c084fc'
+        : color;
+
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = color;
+    ctx.fillStyle = resolvedColor;
 
     const data = audioBuffer.getChannelData(0);
     const step = Math.max(1, Math.ceil(data.length / originalWidth));
@@ -74,7 +335,7 @@ const AudioWaveform = ({
     offCanvas.width = originalWidth;
     offCanvas.height = height;
     const offCtx = offCanvas.getContext('2d');
-    offCtx.fillStyle = color;
+    offCtx.fillStyle = resolvedColor;
 
     for (let i = 0; i < originalWidth; i++) {
       let min = 1.0;
@@ -106,6 +367,18 @@ export const DawLayout = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [runtimeMode] = useState(() => (isTauriRuntime() ? 'Tauri Desktop' : 'Web'));
 
+  const [projectName, setProjectName] = useState('TFG_Track_01');
+  const [isFileMenuOpen, setIsFileMenuOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+
+  const [activeThemeId, setActiveThemeId] = useState('purple');
+  const [audioInputs, setAudioInputs] = useState([]);
+  const [audioOutputs, setAudioOutputs] = useState([]);
+  const [selectedInputId, setSelectedInputId] = useState('default');
+  const [selectedOutputId, setSelectedOutputId] = useState('default');
+  const [audioDeviceStatus, setAudioDeviceStatus] = useState('');
+
   const [zoom, setZoom] = useState(50);
   const [trackHeight, setTrackHeight] = useState(64);
   const [selectedClipId, setSelectedClipId] = useState(null);
@@ -122,7 +395,6 @@ export const DawLayout = () => {
   const [loopStartBeats, setLoopStartBeats] = useState(0);
   const [loopEndBeats, setLoopEndBeats] = useState(8);
 
-  // Marcadores de secciones de canción (en compases de 4/4)
   const [sections, setSections] = useState([
     { id: 'sec-1', label: 'Intro', startBar: 0, lengthBars: 4 },
     { id: 'sec-2', label: 'Verso', startBar: 4, lengthBars: 4 },
@@ -131,9 +403,8 @@ export const DawLayout = () => {
   const [newSectionStartBar, setNewSectionStartBar] = useState(8);
   const [newSectionLengthBars, setNewSectionLengthBars] = useState(4);
 
-  // Herramientas de Piano Roll, cuantización, velocity, count-in y deshacer/rehacer
-  const [prTool, setPrTool] = useState('pencil'); // 'select' | 'pencil' | 'velocity' | 'erase'
-  const [quantizeBeats, setQuantizeBeats] = useState(0.25); // 1/4 de beat = semicorchea
+  const [prTool, setPrTool] = useState('pencil');
+  const [quantizeBeats, setQuantizeBeats] = useState(0.25);
   const [defaultVelocity, setDefaultVelocity] = useState(85);
   const [selectedNoteId, setSelectedNoteId] = useState(null);
   const [isRecording, setIsRecording] = useState(false);
@@ -141,40 +412,7 @@ export const DawLayout = () => {
   const [undoStack, setUndoStack] = useState([]);
   const [redoStack, setRedoStack] = useState([]);
 
-  const [tracks, setTracks] = useState([
-    {
-      id: 1,
-      name: 'Pista 1: Drums',
-      color: 'var(--track-color-1)',
-      volume: 0.8,
-      pan: 0,
-      eqLow: 0,
-      eqMid: 0,
-      eqHigh: 0,
-      delayTime: 0,
-      reverbSend: 0,
-      sidechain: 0,
-      muted: false,
-      solo: false,
-      clips: [],
-    },
-    {
-      id: 2,
-      name: 'Pista 2: Synth MIDI',
-      color: 'var(--track-color-4)',
-      volume: 0.7,
-      pan: 0,
-      eqLow: 0,
-      eqMid: 0,
-      eqHigh: 0,
-      delayTime: 0,
-      reverbSend: 0,
-      sidechain: 0,
-      muted: false,
-      solo: false,
-      clips: [],
-    },
-  ]);
+  const [tracks, setTracks] = useState(createInitialTracks);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [bpm, setBpm] = useState(120);
@@ -184,6 +422,7 @@ export const DawLayout = () => {
   const audioCtxRef = useRef(null);
   const timelineRef = useRef(null);
   const folderInputRef = useRef(null);
+  const projectFileInputRef = useRef(null);
   const animationFrameRef = useRef(null);
   const paneRafRef = useRef(null);
   const activeSourcesRef = useRef([]);
@@ -218,6 +457,93 @@ export const DawLayout = () => {
 
   const loopEndBeatsRef = useRef(loopEndBeats);
   loopEndBeatsRef.current = loopEndBeats;
+
+  const activeTheme = useMemo(
+    () => DAW_THEMES.find((t) => t.id === activeThemeId) || DAW_THEMES[0],
+    [activeThemeId]
+  );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    Object.entries(activeTheme.vars).forEach(([cssVar, value]) => {
+      root.style.setProperty(cssVar, value);
+    });
+  }, [activeTheme]);
+
+  const getAudioContext = () => {
+    if (!audioCtxRef.current) {
+      audioCtxRef.current =
+        dawEngine.ctx || new (window.AudioContext || window.webkitAudioContext)();
+      dawEngine.ctx = audioCtxRef.current;
+    }
+    if (audioCtxRef.current.state === 'suspended') {
+      audioCtxRef.current.resume();
+    }
+    return audioCtxRef.current;
+  };
+
+  const refreshAudioDevices = useCallback(async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+      setAudioDeviceStatus('Este navegador no permite listar dispositivos de audio.');
+      return;
+    }
+    try {
+      let devices = await navigator.mediaDevices.enumerateDevices();
+      const hasLabels = devices.some((d) => d.label && d.label.trim() !== '');
+      if (!hasLabels && navigator.mediaDevices.getUserMedia) {
+        try {
+          const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          tempStream.getTracks().forEach((t) => t.stop());
+          devices = await navigator.mediaDevices.enumerateDevices();
+        } catch (permErr) {
+          setAudioDeviceStatus('Permiso de micrófono no concedido; mostrando dispositivos básicos.');
+        }
+      }
+
+      const inputs = devices.filter((d) => d.kind === 'audioinput');
+      const outputs = devices.filter((d) => d.kind === 'audiooutput');
+      setAudioInputs(inputs);
+      setAudioOutputs(outputs);
+      if (hasLabels) setAudioDeviceStatus('Dispositivos sincronizados.');
+    } catch (err) {
+      setAudioDeviceStatus('No se pudieron cargar los dispositivos de audio.');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isSettingsOpen) {
+      refreshAudioDevices();
+    }
+  }, [isSettingsOpen, refreshAudioDevices]);
+
+  const handleSelectAudioOutput = async (deviceId) => {
+    setSelectedOutputId(deviceId);
+    const ctx = getAudioContext();
+    if (typeof ctx.setSinkId === 'function') {
+      try {
+        await ctx.setSinkId(deviceId === 'default' ? '' : deviceId);
+        setAudioDeviceStatus('Salida de audio actualizada.');
+      } catch (err) {
+        setAudioDeviceStatus('No se pudo cambiar la salida de audio en este entorno.');
+      }
+    } else {
+      setAudioDeviceStatus('Salida guardada (setSinkId no soportado en este navegador).');
+    }
+  };
+
+  const handleSelectAudioInput = async (deviceId) => {
+    setSelectedInputId(deviceId);
+    if (!navigator.mediaDevices?.getUserMedia) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: deviceId === 'default' ? true : { deviceId: { exact: deviceId } },
+      });
+      stream.getTracks().forEach((t) => t.stop());
+      setAudioDeviceStatus('Entrada de audio verificada y lista.');
+    } catch (err) {
+      setAudioDeviceStatus('No se pudo activar la entrada seleccionada.');
+    }
+  };
 
   const currentBeat = zoom > 0 ? playheadPosition / zoom : 0;
   const currentBar = Math.floor(currentBeat / BEATS_PER_BAR);
@@ -355,7 +681,6 @@ export const DawLayout = () => {
     );
   };
 
-  // Cuantizar notas del clip seleccionado según rejilla en beats (convertida a px usando zoom)
   const handleQuantizeNotes = (stepBeats = quantizeBeats) => {
     if (!selectedClipEntry) return;
     const stepPx = Math.max(2, Number(stepBeats) * zoom);
@@ -379,7 +704,6 @@ export const DawLayout = () => {
     handleUpdateSelectedClipNotes(quantized);
   };
 
-  // Ajustar velocity de la nota seleccionada o la velocity por defecto para nuevas notas
   const handleChangeVelocity = (newVel) => {
     const clamped = Math.max(1, Math.min(100, Number(newVel) || 85));
     if (selectedNote && selectedClipEntry) {
@@ -392,7 +716,6 @@ export const DawLayout = () => {
     }
   };
 
-  // Duplicar y dividir clip seleccionado en el cursor
   const handleDuplicateSelectedClip = useCallback(() => {
     if (!selectedClipEntry) return;
     const { trackId, clip } = selectedClipEntry;
@@ -485,7 +808,7 @@ export const DawLayout = () => {
       return;
     }
 
-    const baseName = selectedClipEntry?.clip?.name || 'tfg-patron-midi';
+    const baseName = selectedClipEntry?.clip?.name || projectName || 'bellaudio-midi';
     downloadMidiFile({
       notes: midiNotes,
       bpm,
@@ -493,9 +816,31 @@ export const DawLayout = () => {
       filename: `${baseName.toLowerCase().replace(/[^a-z0-9-_]+/gi, '-')}.mid`,
       trackName: baseName,
     });
-  }, [selectedClipEntry, tracks, bpm, zoom]);
+  }, [selectedClipEntry, tracks, bpm, zoom, projectName]);
 
-  // Gestión de marcadores de secciones de canción
+  const handleNewProject = () => {
+    if (!window.confirm('¿Crear un proyecto nuevo? Se limpiarán las pistas actuales.')) {
+      return;
+    }
+    stopPlayback();
+    pushHistory();
+    setProjectName('Nuevo_Proyecto_01');
+    setBpm(120);
+    setLoopEnabled(false);
+    setLoopStartBeats(0);
+    setLoopEndBeats(8);
+    setPlayheadPosition(0);
+    playStartPositionRef.current = 0;
+    setSelectedClipId(null);
+    setSelectedNoteId(null);
+    setSections([
+      { id: 'sec-1', label: 'Intro', startBar: 0, lengthBars: 4 },
+      { id: 'sec-2', label: 'Verso', startBar: 4, lengthBars: 4 },
+    ]);
+    setTracks(createInitialTracks());
+    setIsFileMenuOpen(false);
+  };
+
   const handleAddSection = (e) => {
     if (e) e.preventDefault();
     const startBar = Math.max(0, Number(newSectionStartBar) || 0);
@@ -683,18 +1028,6 @@ export const DawLayout = () => {
     };
   }, []);
 
-  const getAudioContext = () => {
-    if (!audioCtxRef.current) {
-      audioCtxRef.current =
-        dawEngine.ctx || new (window.AudioContext || window.webkitAudioContext)();
-      dawEngine.ctx = audioCtxRef.current;
-    }
-    if (audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume();
-    }
-    return audioCtxRef.current;
-  };
-
   const stopPreviewAudio = () => {
     if (previewAudioRef.current) {
       try {
@@ -824,7 +1157,6 @@ export const DawLayout = () => {
     await beginPlaybackFromPx(playheadPosition, false);
   };
 
-  // Cuenta atrás de 1 compás (4 pulsos) antes de iniciar la grabación
   const handleRecordWithCountIn = async () => {
     if (countInTimerRef.current) {
       clearInterval(countInTimerRef.current);
@@ -950,6 +1282,8 @@ export const DawLayout = () => {
   const handleSaveProject = () => {
     const projectData = {
       app: 'Bellaudio',
+      projectName,
+      themeId: activeThemeId,
       runtime: runtimeMode,
       bpm,
       loopEnabled,
@@ -988,7 +1322,11 @@ export const DawLayout = () => {
     const jsonBlob = new Blob([JSON.stringify(projectData, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
-    triggerBlobDownload(jsonBlob, 'tfg_daw_proyecto.json');
+    const safeFileName = (projectName || 'tfg_daw_proyecto')
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/gi, '_');
+    triggerBlobDownload(jsonBlob, `${safeFileName}.json`);
+    setIsFileMenuOpen(false);
   };
 
   const handleLoadProject = (e) => {
@@ -999,6 +1337,8 @@ export const DawLayout = () => {
         try {
           const parsed = JSON.parse(event.target.result);
           pushHistory();
+          if (parsed.projectName) setProjectName(parsed.projectName);
+          if (parsed.themeId) setActiveThemeId(parsed.themeId);
           if (parsed.bpm) setBpm(parsed.bpm);
           if (typeof parsed.loopEnabled === 'boolean') setLoopEnabled(parsed.loopEnabled);
           if (typeof parsed.loopStartBeats === 'number')
@@ -1014,18 +1354,23 @@ export const DawLayout = () => {
               setTrackHeaderWidth(parsed.layoutSizes.trackHeaderWidth);
           }
           if (parsed.tracks) setTracks(parsed.tracks);
-          alert('¡Proyecto cargado con éxito! 📂✨');
+          setIsFileMenuOpen(false);
         } catch (err) {
           alert('Error al leer el archivo JSON del proyecto.');
         }
       };
     }
+    e.target.value = '';
   };
 
   const handleExportWav = async () => {
     try {
       const wavBlob = await dawEngine.renderMixToWavBlob(tracks, zoom, bpm);
-      triggerBlobDownload(wavBlob, 'bellaudio_mix.wav');
+      const safeFileName = (projectName || 'bellaudio_mix')
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]+/gi, '_');
+      triggerBlobDownload(wavBlob, `${safeFileName}.wav`);
+      setIsFileMenuOpen(false);
     } catch (err) {
       console.error(err);
       alert('Error al exportar el archivo WAV.');
@@ -1336,7 +1681,13 @@ export const DawLayout = () => {
   );
 
   return (
-    <div className="daw-container" onClick={() => setSelectedClipId(null)}>
+    <div
+      className="daw-container"
+      onClick={() => {
+        setSelectedClipId(null);
+        setIsFileMenuOpen(false);
+      }}
+    >
       <input
         ref={folderInputRef}
         type="file"
@@ -1346,9 +1697,88 @@ export const DawLayout = () => {
         onChange={handleFallbackFolderInputChange}
         style={{ display: 'none' }}
       />
+      <input
+        ref={projectFileInputRef}
+        type="file"
+        accept=".json"
+        onChange={handleLoadProject}
+        style={{ display: 'none' }}
+      />
 
+      {/* CABECERA LIMPIA TIPO DAW PROFESIONAL */}
       <header className="daw-header">
-        <div className="transport-controls">
+        <div className="transport-controls" style={{ position: 'relative' }}>
+          <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="btn-transport"
+              onClick={() => setIsFileMenuOpen((prev) => !prev)}
+              style={{
+                background: 'var(--accent-dark)',
+                border: '1px solid var(--accent-light)',
+                color: '#ffffff',
+                fontWeight: 'bold',
+                fontSize: '11px',
+              }}
+            >
+              📁 Archivo ▾
+            </button>
+
+            {isFileMenuOpen && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '115%',
+                  left: 0,
+                  minWidth: '215px',
+                  background: 'var(--bg-panel)',
+                  border: '1px solid var(--accent-light)',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                  zIndex: 100,
+                  boxShadow: '0 10px 28px rgba(0,0,0,0.55)',
+                }}
+              >
+                <button type="button" onClick={handleNewProject} style={menuItemStyle}>
+                  📄 Nuevo Proyecto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => projectFileInputRef.current?.click()}
+                  style={menuItemStyle}
+                >
+                  📂 Cargar Proyecto (.json)
+                </button>
+                <button type="button" onClick={handleSaveProject} style={menuItemStyle}>
+                  💾 Guardar Proyecto (.json)
+                </button>
+                <hr
+                  style={{
+                    border: 'none',
+                    borderTop: '1px solid var(--border-color)',
+                    margin: '2px 0',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleExportMidi();
+                    setIsFileMenuOpen(false);
+                  }}
+                  style={menuItemStyle}
+                >
+                  🎹 Exportar Pista MIDI (.mid)
+                </button>
+                <button type="button" onClick={handleExportWav} style={menuItemStyle}>
+                  💽 Exportar Mezcla Master (.wav)
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             className={`btn-transport ${isPlaying ? 'active-play' : ''}`}
             onClick={handlePlay}
@@ -1366,17 +1796,14 @@ export const DawLayout = () => {
               fontSize: '11px',
               background:
                 countInRemaining > 0
-                  ? '#a855f7'
+                  ? 'var(--accent-light)'
                   : isRecording
-                  ? '#7e22ce'
-                  : '#27272a',
+                  ? '#dc2626'
+                  : 'var(--bg-card)',
+              color: countInRemaining > 0 || isRecording ? '#ffffff' : 'var(--text-primary)',
             }}
           >
-            {countInRemaining > 0
-              ? `⏱ Count-in ${countInRemaining}`
-              : isRecording
-              ? '⏺ REC'
-              : '⏺ Rec + Count-in'}
+            {countInRemaining > 0 ? `⏱ ${countInRemaining}` : '⏺ REC'}
           </button>
 
           <button
@@ -1387,49 +1814,23 @@ export const DawLayout = () => {
             }}
             style={{
               fontSize: '11px',
-              background: loopEnabled ? '#7e22ce' : '#27272a',
+              background: loopEnabled ? 'var(--accent-primary)' : 'var(--bg-card)',
+              color: loopEnabled ? '#ffffff' : 'var(--text-primary)',
             }}
           >
-            🔁 Loop {loopEnabled ? 'ON' : 'OFF'}
+            🔁 Loop
           </button>
-
-          <label style={{ fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-            Ini:
-            <input
-              type="number"
-              min={0}
-              max={loopEndBeats - 1}
-              value={loopStartBeats}
-              onChange={(e) =>
-                setLoopStartBeats(Math.max(0, Number(e.target.value) || 0))
-              }
-              style={{ width: '44px' }}
-            />
-          </label>
-
-          <label style={{ fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-            Fin:
-            <input
-              type="number"
-              min={loopStartBeats + 1}
-              max={64}
-              value={loopEndBeats}
-              onChange={(e) =>
-                setLoopEndBeats(Math.max(loopStartBeats + 1, Number(e.target.value) || 8))
-              }
-              style={{ width: '44px' }}
-            />
-          </label>
 
           <button
             className={`btn-transport ${metronomeActive ? 'active-play' : ''}`}
             onClick={() => setMetronomeActive(!metronomeActive)}
             style={{
               fontSize: '11px',
-              background: metronomeActive ? '#9333ea' : '#27272a',
+              background: metronomeActive ? 'var(--accent-primary)' : 'var(--bg-card)',
+              color: metronomeActive ? '#ffffff' : 'var(--text-primary)',
             }}
           >
-            🔊 Click {metronomeActive ? 'ON' : 'OFF'}
+            🔊 Click
           </button>
 
           <div className="bpm-selector">
@@ -1445,107 +1846,80 @@ export const DawLayout = () => {
             onClick={handleUndo}
             disabled={undoStack.length === 0}
             title="Deshacer (Ctrl+Z)"
-            style={{
-              background: '#27272a',
-              color: undoStack.length === 0 ? '#71717a' : '#e9d5ff',
-              border: '1px solid #7c3aed',
-              borderRadius: '4px',
-              padding: '3px 8px',
-              cursor: undoStack.length === 0 ? 'not-allowed' : 'pointer',
-              fontSize: '11px',
-            }}
+            style={iconBtnStyle(undoStack.length === 0)}
           >
-            ↩ Undo ({undoStack.length})
+            ↩
           </button>
-
           <button
             onClick={handleRedo}
             disabled={redoStack.length === 0}
             title="Rehacer (Ctrl+Y)"
-            style={{
-              background: '#27272a',
-              color: redoStack.length === 0 ? '#71717a' : '#e9d5ff',
-              border: '1px solid #7c3aed',
-              borderRadius: '4px',
-              padding: '3px 8px',
-              cursor: redoStack.length === 0 ? 'not-allowed' : 'pointer',
-              fontSize: '11px',
-            }}
+            style={iconBtnStyle(redoStack.length === 0)}
           >
-            ↪ Redo ({redoStack.length})
+            ↪
           </button>
         </div>
 
+        {/* Nombre editable del proyecto */}
+        <div className="project-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <input
+            type="text"
+            value={projectName}
+            onChange={(e) => setProjectName(e.target.value)}
+            aria-label="Nombre del proyecto"
+            style={{
+              background: 'var(--bg-input)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '6px',
+              color: 'var(--text-primary)',
+              padding: '3px 10px',
+              fontSize: '12px',
+              fontWeight: 'bold',
+              textAlign: 'center',
+              width: '185px',
+            }}
+          />
+        </div>
+
+        {/* Botones limpios de Atajos y Ajustes */}
         <div
-          className="project-title"
-          style={{ display: 'flex', gap: '8px', alignItems: 'center' }}
+          className="presence-badge"
+          style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+          onClick={(e) => e.stopPropagation()}
         >
-          <span>Proyecto: TFG_Track_01</span>
           <button
-            onClick={handleSaveProject}
+            type="button"
+            onClick={() => setIsShortcutsOpen(true)}
             style={{
-              background: '#27272a',
-              color: '#c084fc',
-              border: '1px solid #7c3aed',
-              borderRadius: '4px',
-              padding: '2px 8px',
+              background: 'var(--bg-card)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '6px',
+              padding: '4px 9px',
               cursor: 'pointer',
               fontSize: '11px',
+              fontWeight: 'bold',
             }}
           >
-            💾 Guardar JSON
+            ⌨️ Atajos
           </button>
-          <label
-            style={{
-              background: '#27272a',
-              color: '#c084fc',
-              border: '1px solid #7c3aed',
-              borderRadius: '4px',
-              padding: '2px 8px',
-              cursor: 'pointer',
-              fontSize: '11px',
-            }}
-          >
-            📂 Cargar JSON
-            <input
-              type="file"
-              accept=".json"
-              onChange={handleLoadProject}
-              style={{ display: 'none' }}
-            />
-          </label>
-          <button
-            onClick={handleExportMidi}
-            style={{
-              background: '#2e1065',
-              color: '#f3e8ff',
-              border: '1px solid #a855f7',
-              borderRadius: '4px',
-              padding: '2px 8px',
-              cursor: 'pointer',
-              fontSize: '11px',
-            }}
-          >
-            🎹 Exportar .MID
-          </button>
-          <button
-            onClick={handleExportWav}
-            style={{
-              background: '#7c3aed',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '4px',
-              padding: '2px 8px',
-              cursor: 'pointer',
-              fontSize: '11px',
-            }}
-          >
-            💽 Exportar WAV
-          </button>
-        </div>
 
-        <div className="presence-badge">
-          <span>🟢 {runtimeMode} · 2 usuarios conectados</span>
+          <button
+            type="button"
+            onClick={() => setIsSettingsOpen(true)}
+            style={{
+              background: 'var(--accent-primary)',
+              color: '#ffffff',
+              border: '1px solid var(--accent-light)',
+              borderRadius: '6px',
+              padding: '4px 10px',
+              cursor: 'pointer',
+              fontSize: '11px',
+              fontWeight: 'bold',
+            }}
+          >
+            ⚙️ Ajustes
+          </button>
         </div>
       </header>
 
@@ -1563,7 +1937,6 @@ export const DawLayout = () => {
             display: 'flex',
             flexDirection: 'column',
             overflow: 'hidden',
-            transition: resizingPane?.type === 'sidebar' ? 'none' : 'box-shadow 140ms ease',
           }}
         >
           <h3>Biblioteca Local</h3>
@@ -1644,8 +2017,9 @@ export const DawLayout = () => {
             width: '5px',
             cursor: 'col-resize',
             background:
-              resizingPane?.type === 'sidebar' ? '#c084fc' : 'rgba(168, 85, 247, 0.22)',
-            transition: 'background 140ms ease',
+              resizingPane?.type === 'sidebar'
+                ? 'var(--accent-light)'
+                : 'var(--border-color)',
             flexShrink: 0,
             zIndex: 25,
           }}
@@ -1663,40 +2037,60 @@ export const DawLayout = () => {
             flexDirection: 'column',
           }}
         >
-          <div className="timeline-toolbar">
-            <button className="btn-add-track" onClick={handleAddTrack}>
-              + Añadir Pista
-            </button>
-            <button className="btn-add-track" onClick={handleInsertDemoMidiClip}>
-              + Demo MIDI
-            </button>
-            <button
-              type="button"
-              className="btn-add-track"
-              disabled={!selectedClipEntry}
-              onClick={handleDuplicateSelectedClip}
-            >
-              ⧉ Duplicar Clip
-            </button>
-            <button
-              type="button"
-              className="btn-add-track"
-              disabled={!selectedClipEntry}
-              onClick={handleSplitSelectedClipAtPlayhead}
-            >
-              ✂ Dividir en Cursor
-            </button>
-            <div className="timeline-shortcuts">
-              <span>Zoom H: Ctrl + 🐭</span>
-              <span>Zoom V: Alt + 🐭</span>
-              <span>Duplicar: Ctrl + D</span>
-              <span>Dividir: Ctrl + B</span>
-              <span>Undo/Redo: Ctrl + Z / Y</span>
-              <span>Play/Pause: ␣ Space</span>
+          <div className="timeline-toolbar" style={{ justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <button className="btn-add-track" onClick={handleAddTrack}>
+                + Pista
+              </button>
+              <button className="btn-add-track" onClick={handleInsertDemoMidiClip}>
+                + Clip MIDI
+              </button>
+              <button
+                type="button"
+                className="btn-add-track"
+                disabled={!selectedClipEntry}
+                onClick={handleDuplicateSelectedClip}
+              >
+                ⧉ Duplicar
+              </button>
+              <button
+                type="button"
+                className="btn-add-track"
+                disabled={!selectedClipEntry}
+                onClick={handleSplitSelectedClipAtPlayhead}
+              >
+                ✂ Dividir
+              </button>
             </div>
+
+            {loopEnabled && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px' }}>
+                <span style={{ color: 'var(--accent-light)', fontWeight: 'bold' }}>
+                  Bucle (Beats):
+                </span>
+                <input
+                  type="number"
+                  min={0}
+                  max={loopEndBeats - 1}
+                  value={loopStartBeats}
+                  onChange={(e) => setLoopStartBeats(Math.max(0, Number(e.target.value) || 0))}
+                  style={{ width: '44px' }}
+                />
+                <span>→</span>
+                <input
+                  type="number"
+                  min={loopStartBeats + 1}
+                  max={64}
+                  value={loopEndBeats}
+                  onChange={(e) =>
+                    setLoopEndBeats(Math.max(loopStartBeats + 1, Number(e.target.value) || 8))
+                  }
+                  style={{ width: '44px' }}
+                />
+              </div>
+            )}
           </div>
 
-          {/* Barra superior de marcadores de secciones de canción */}
           <div
             className="song-sections-bar"
             style={{
@@ -1704,8 +2098,8 @@ export const DawLayout = () => {
               flexDirection: 'column',
               gap: '6px',
               padding: '6px 10px',
-              background: 'rgba(24, 15, 42, 0.88)',
-              borderBottom: '1px solid rgba(168, 85, 247, 0.25)',
+              background: 'var(--bg-surface)',
+              borderBottom: '1px solid var(--border-color)',
             }}
           >
             <div
@@ -1717,16 +2111,16 @@ export const DawLayout = () => {
                 fontSize: '11px',
               }}
             >
-              <strong style={{ color: '#c084fc', letterSpacing: '0.05em' }}>
+              <strong style={{ color: 'var(--accent-light)', letterSpacing: '0.05em' }}>
                 SECCIONES
               </strong>
               <select
                 value={newSectionLabel}
                 onChange={(e) => setNewSectionLabel(e.target.value)}
                 style={{
-                  background: '#18181b',
-                  color: '#f5f3ff',
-                  border: '1px solid #7c3aed',
+                  background: 'var(--bg-input)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-color)',
                   borderRadius: '4px',
                   padding: '2px 6px',
                   fontSize: '11px',
@@ -1767,8 +2161,8 @@ export const DawLayout = () => {
                 type="button"
                 onClick={handleAddSection}
                 style={{
-                  background: '#7e22ce',
-                  color: '#fff',
+                  background: 'var(--accent-primary)',
+                  color: '#ffffff',
                   border: 'none',
                   borderRadius: '4px',
                   padding: '3px 8px',
@@ -1787,7 +2181,7 @@ export const DawLayout = () => {
                 height: '24px',
                 width: '3000px',
                 marginLeft: `${trackHeaderWidth}px`,
-                background: 'rgba(88, 28, 135, 0.18)',
+                background: 'var(--bg-card)',
                 borderRadius: '4px',
               }}
             >
@@ -1815,18 +2209,22 @@ export const DawLayout = () => {
                       justifyContent: 'space-between',
                       padding: '0 6px',
                       borderRadius: '4px',
-                      background: isCurrent
-                        ? '#9333ea'
-                        : 'rgba(126, 34, 206, 0.55)',
-                      border: '1px solid rgba(216, 180, 254, 0.45)',
-                      color: '#fff',
+                      background: isCurrent ? 'var(--accent-primary)' : 'var(--accent-dark)',
+                      border: '1px solid var(--accent-light)',
+                      color: '#ffffff',
                       fontSize: '10px',
                       fontWeight: 'bold',
                       cursor: 'pointer',
                       overflow: 'hidden',
                     }}
                   >
-                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <span
+                      style={{
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
                       {sec.label} · C{(sec.startBar || 0) + 1}
                     </span>
                     <span
@@ -1836,42 +2234,21 @@ export const DawLayout = () => {
                       <button
                         type="button"
                         onClick={() => handleResizeSection(sec.id, -1)}
-                        style={{
-                          background: 'rgba(0,0,0,0.35)',
-                          color: '#fff',
-                          border: 'none',
-                          borderRadius: '2px',
-                          padding: '0 4px',
-                          cursor: 'pointer',
-                        }}
+                        style={tinySecBtnStyle}
                       >
                         -
                       </button>
                       <button
                         type="button"
                         onClick={() => handleResizeSection(sec.id, 1)}
-                        style={{
-                          background: 'rgba(0,0,0,0.35)',
-                          color: '#fff',
-                          border: 'none',
-                          borderRadius: '2px',
-                          padding: '0 4px',
-                          cursor: 'pointer',
-                        }}
+                        style={tinySecBtnStyle}
                       >
                         +
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteSection(sec.id)}
-                        style={{
-                          background: 'rgba(0,0,0,0.35)',
-                          color: '#fff',
-                          border: 'none',
-                          borderRadius: '2px',
-                          padding: '0 4px',
-                          cursor: 'pointer',
-                        }}
+                        style={tinySecBtnStyle}
                       >
                         ×
                       </button>
@@ -1953,7 +2330,9 @@ export const DawLayout = () => {
                       height: '100%',
                       cursor: 'col-resize',
                       background:
-                        resizingPane?.type === 'trackHeader' ? '#c084fc' : 'transparent',
+                        resizingPane?.type === 'trackHeader'
+                          ? 'var(--accent-light)'
+                          : 'transparent',
                     }}
                   />
                 </div>
@@ -1964,7 +2343,7 @@ export const DawLayout = () => {
                     backgroundSize: `${zoom}px 100%`,
                     width: '3000px',
                     backgroundImage:
-                      'linear-gradient(90deg, rgba(255, 255, 255, 0.22) 1px, transparent 1px)',
+                      'linear-gradient(90deg, var(--grid-line) 1px, transparent 1px)',
                   }}
                   onClick={handleSetPlayhead}
                   onDragOver={(e) => {
@@ -1990,11 +2369,6 @@ export const DawLayout = () => {
                       style={{
                         left: `${clip.start}px`,
                         width: `${clip.width}px`,
-                        transition:
-                          draggingClip?.clipId === clip.id ||
-                          resizingClip?.clipId === clip.id
-                            ? 'none'
-                            : 'box-shadow 120ms ease, border-color 120ms ease',
                       }}
                       onMouseDown={(e) => {
                         if (e.button !== 0) return;
@@ -2040,7 +2414,7 @@ export const DawLayout = () => {
                             clipWidth={clip.width}
                             clipOffset={clip.clipOffset || 0}
                             height={trackHeight - 24}
-                            color="var(--accent-purple-light)"
+                            color="var(--accent-light)"
                           />
                         </div>
                       )}
@@ -2066,7 +2440,7 @@ export const DawLayout = () => {
                           width: '8px',
                           height: '100%',
                           cursor: 'ew-resize',
-                          background: 'rgba(233, 213, 255, 0.22)',
+                          background: 'var(--border-color)',
                         }}
                       />
                     </div>
@@ -2093,8 +2467,9 @@ export const DawLayout = () => {
           height: '5px',
           cursor: 'row-resize',
           background:
-            resizingPane?.type === 'bottom' ? '#c084fc' : 'rgba(168, 85, 247, 0.25)',
-          transition: 'background 140ms ease',
+            resizingPane?.type === 'bottom'
+              ? 'var(--accent-light)'
+              : 'var(--border-color)',
           flexShrink: 0,
           zIndex: 25,
         }}
@@ -2127,51 +2502,21 @@ export const DawLayout = () => {
           <button
             className={activeBottomTab === 'drum-rack' ? 'active' : ''}
             onClick={() => setActiveBottomTab('drum-rack')}
-            style={{
-              padding: '6px 14px',
-              background:
-                activeBottomTab === 'drum-rack' ? 'var(--accent-purple)' : 'transparent',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '4px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              transition: 'background 140ms ease',
-            }}
+            style={tabBtnStyle(activeBottomTab === 'drum-rack')}
           >
             Drum Rack (Pads)
           </button>
           <button
             className={activeBottomTab === 'piano-roll' ? 'active' : ''}
             onClick={() => setActiveBottomTab('piano-roll')}
-            style={{
-              padding: '6px 14px',
-              background:
-                activeBottomTab === 'piano-roll' ? 'var(--accent-purple)' : 'transparent',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '4px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              transition: 'background 140ms ease',
-            }}
+            style={tabBtnStyle(activeBottomTab === 'piano-roll')}
           >
             Rollo de piano {selectedClipEntry ? `· ${selectedClipEntry.clip.name}` : ''}
           </button>
           <button
             className={activeBottomTab === 'mixer' ? 'active' : ''}
             onClick={() => setActiveBottomTab('mixer')}
-            style={{
-              padding: '6px 14px',
-              background:
-                activeBottomTab === 'mixer' ? 'var(--accent-purple)' : 'transparent',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '4px',
-              fontWeight: 'bold',
-              cursor: 'pointer',
-              transition: 'background 140ms ease',
-            }}
+            style={tabBtnStyle(activeBottomTab === 'mixer')}
           >
             Mezclador Pro & FX
           </button>
@@ -2206,7 +2551,6 @@ export const DawLayout = () => {
                 overflow: 'hidden',
               }}
             >
-              {/* Barra flotante de herramientas, cuantización y velocity */}
               <div
                 style={{
                   display: 'flex',
@@ -2214,8 +2558,8 @@ export const DawLayout = () => {
                   alignItems: 'center',
                   gap: '8px',
                   padding: '6px 12px',
-                  background: 'rgba(24, 15, 42, 0.94)',
-                  borderBottom: '1px solid rgba(168, 85, 247, 0.28)',
+                  background: 'var(--bg-bar)',
+                  borderBottom: '1px solid var(--border-color)',
                   fontSize: '11px',
                   flexShrink: 0,
                 }}
@@ -2233,10 +2577,12 @@ export const DawLayout = () => {
                     style={{
                       padding: '4px 9px',
                       borderRadius: '6px',
-                      border: '1px solid rgba(216, 180, 254, 0.35)',
+                      border: '1px solid var(--accent-light)',
                       background:
-                        prTool === toolItem.id ? '#9333ea' : 'rgba(88, 28, 135, 0.4)',
-                      color: '#fff',
+                        prTool === toolItem.id
+                          ? 'var(--accent-primary)'
+                          : 'var(--accent-dark)',
+                      color: '#ffffff',
                       cursor: 'pointer',
                       fontWeight: 'bold',
                     }}
@@ -2253,9 +2599,9 @@ export const DawLayout = () => {
                     value={quantizeBeats}
                     onChange={(e) => setQuantizeBeats(Number(e.target.value))}
                     style={{
-                      background: '#18181b',
-                      color: '#f5f3ff',
-                      border: '1px solid #7c3aed',
+                      background: 'var(--bg-input)',
+                      color: 'var(--text-primary)',
+                      border: '1px solid var(--border-color)',
                       borderRadius: '4px',
                       padding: '2px 6px',
                     }}
@@ -2275,8 +2621,8 @@ export const DawLayout = () => {
                     padding: '4px 10px',
                     borderRadius: '6px',
                     border: 'none',
-                    background: '#7e22ce',
-                    color: '#fff',
+                    background: 'var(--accent-primary)',
+                    color: '#ffffff',
                     cursor: 'pointer',
                     fontWeight: 'bold',
                   }}
@@ -2296,7 +2642,7 @@ export const DawLayout = () => {
                     max={100}
                     value={activeVelocity}
                     onChange={(e) => handleChangeVelocity(Number(e.target.value))}
-                    style={{ width: '80px' }}
+                    style={{ width: '80px', accentColor: 'var(--accent-light)' }}
                   />
                 </label>
               </div>
@@ -2308,6 +2654,7 @@ export const DawLayout = () => {
                     .map((f) => f.handle)}
                   getAudioContext={getAudioContext}
                   isPlaying={isPlaying}
+                  isRecording={isRecording}
                   bpm={bpm}
                   playheadPosition={playheadPosition}
                   zoom={zoom}
@@ -2347,7 +2694,6 @@ export const DawLayout = () => {
                         return t;
                       })
                     );
-                    alert('¡Clip MIDI enviado a la Pista 2! 🎹');
                   }}
                 />
               </div>
@@ -2363,6 +2709,294 @@ export const DawLayout = () => {
           )}
         </div>
       </footer>
+
+      {/* MODAL DE AJUSTES DEL DAW (AUDIO IN/OUT + TEMAS DE COLOR COMPLETOS) */}
+      {isSettingsOpen && (
+        <div style={modalBackdropStyle} onClick={() => setIsSettingsOpen(false)}>
+          <div
+            style={{
+              ...modalCardStyle,
+              border: '1px solid var(--accent-light)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, color: 'var(--accent-light)' }}>
+                ⚙️ Ajustes de Bellaudio ({runtimeMode})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsSettingsOpen(false)}
+                style={closeModalBtnStyle}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '14px' }}>
+              <div>
+                <label style={modalLabelStyle}>
+                  🔊 Dispositivo de Salida de Audio (Altavoces / Cascos)
+                </label>
+                <select
+                  value={selectedOutputId}
+                  onChange={(e) => handleSelectAudioOutput(e.target.value)}
+                  style={modalSelectStyle}
+                >
+                  <option value="default">Salida predeterminada del sistema</option>
+                  {audioOutputs.map((dev, idx) => (
+                    <option key={dev.deviceId || idx} value={dev.deviceId}>
+                      {dev.label || `Salida de audio ${idx + 1}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label style={modalLabelStyle}>
+                  🎙️ Dispositivo de Entrada de Audio (Micrófono / Interfaz)
+                </label>
+                <select
+                  value={selectedInputId}
+                  onChange={(e) => handleSelectAudioInput(e.target.value)}
+                  style={modalSelectStyle}
+                >
+                  <option value="default">Entrada predeterminada del sistema</option>
+                  {audioInputs.map((dev, idx) => (
+                    <option key={dev.deviceId || idx} value={dev.deviceId}>
+                      {dev.label || `Entrada de audio ${idx + 1}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label style={modalLabelStyle}>🎨 Tema Visual Completo del DAW</label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  {DAW_THEMES.map((theme) => (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      onClick={() => setActiveThemeId(theme.id)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        border:
+                          activeThemeId === theme.id
+                            ? `2px solid ${theme.vars['--accent-light']}`
+                            : `1px solid ${theme.vars['--border-color']}`,
+                        background: theme.vars['--bg-panel'],
+                        color: theme.vars['--text-primary'],
+                        cursor: 'pointer',
+                        fontSize: '12px',
+                        fontWeight: activeThemeId === theme.id ? 'bold' : 'normal',
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '14px',
+                          height: '14px',
+                          borderRadius: '50%',
+                          background: theme.vars['--accent-primary'],
+                          border: `2px solid ${theme.vars['--accent-light']}`,
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span>{theme.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {audioDeviceStatus && (
+                <div style={{ fontSize: '11px', color: 'var(--accent-light)' }}>
+                  {audioDeviceStatus}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px' }}>
+                <button
+                  type="button"
+                  onClick={refreshAudioDevices}
+                  style={{
+                    background: 'var(--bg-card)',
+                    color: 'var(--text-primary)',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '6px',
+                    padding: '6px 12px',
+                    cursor: 'pointer',
+                    fontSize: '12px',
+                  }}
+                >
+                  🔄 Detectar dispositivos
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSettingsOpen(false)}
+                  style={{
+                    background: 'var(--accent-primary)',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '6px',
+                    padding: '6px 16px',
+                    cursor: 'pointer',
+                    fontSize: '12px',
+                    fontWeight: 'bold',
+                  }}
+                >
+                  Listo
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE ATAJOS DE TECLADO */}
+      {isShortcutsOpen && (
+        <div style={modalBackdropStyle} onClick={() => setIsShortcutsOpen(false)}>
+          <div
+            style={{
+              ...modalCardStyle,
+              border: '1px solid var(--accent-light)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h3 style={{ margin: 0, color: 'var(--accent-light)' }}>
+                ⌨️ Atajos de Teclado
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsShortcutsOpen(false)}
+                style={closeModalBtnStyle}
+              >
+                ✕
+              </button>
+            </div>
+            <ul
+              style={{
+                margin: '12px 0 0',
+                paddingLeft: '18px',
+                fontSize: '12px',
+                lineHeight: '1.8',
+              }}
+            >
+              <li>
+                <strong>Espacio:</strong> Play / Pause
+              </li>
+              <li>
+                <strong>Ctrl + Z / Ctrl + Y:</strong> Deshacer / Rehacer
+              </li>
+              <li>
+                <strong>Ctrl + D:</strong> Duplicar clip seleccionado
+              </li>
+              <li>
+                <strong>Ctrl + B:</strong> Dividir clip en el cursor
+              </li>
+              <li>
+                <strong>Supr / Backspace:</strong> Eliminar clip seleccionado
+              </li>
+              <li>
+                <strong>Ctrl + Rueda ratón:</strong> Zoom horizontal
+              </li>
+              <li>
+                <strong>Alt + Rueda ratón:</strong> Zoom vertical de pistas
+              </li>
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
+};
+
+const menuItemStyle = {
+  background: 'transparent',
+  color: 'var(--text-primary)',
+  border: 'none',
+  borderRadius: '6px',
+  padding: '7px 10px',
+  textAlign: 'left',
+  cursor: 'pointer',
+  fontSize: '12px',
+};
+
+const iconBtnStyle = (disabled) => ({
+  background: 'var(--bg-card)',
+  color: disabled ? 'var(--text-secondary)' : 'var(--text-primary)',
+  opacity: disabled ? 0.45 : 1,
+  border: '1px solid var(--border-color)',
+  borderRadius: '4px',
+  padding: '3px 8px',
+  cursor: disabled ? 'not-allowed' : 'pointer',
+  fontSize: '12px',
+});
+
+const tinySecBtnStyle = {
+  background: 'rgba(0,0,0,0.35)',
+  color: '#ffffff',
+  border: 'none',
+  borderRadius: '2px',
+  padding: '0 4px',
+  cursor: 'pointer',
+};
+
+const tabBtnStyle = (active) => ({
+  padding: '6px 14px',
+  background: active ? 'var(--accent-primary)' : 'transparent',
+  color: active ? '#ffffff' : 'var(--text-primary)',
+  border: 'none',
+  borderRadius: '4px',
+  fontWeight: 'bold',
+  cursor: 'pointer',
+});
+
+const modalBackdropStyle = {
+  position: 'fixed',
+  inset: 0,
+  background: 'rgba(6, 4, 15, 0.72)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  zIndex: 200,
+};
+
+const modalCardStyle = {
+  width: '440px',
+  maxWidth: '92vw',
+  background: 'var(--bg-panel)',
+  borderRadius: '12px',
+  padding: '18px 20px',
+  color: 'var(--text-primary)',
+  boxShadow: '0 20px 50px rgba(0,0,0,0.65)',
+};
+
+const closeModalBtnStyle = {
+  background: 'transparent',
+  color: 'var(--text-secondary)',
+  border: 'none',
+  fontSize: '16px',
+  cursor: 'pointer',
+};
+
+const modalLabelStyle = {
+  display: 'block',
+  fontSize: '12px',
+  fontWeight: 'bold',
+  marginBottom: '6px',
+  color: 'var(--text-primary)',
+};
+
+const modalSelectStyle = {
+  width: '100%',
+  background: 'var(--bg-input)',
+  color: 'var(--text-primary)',
+  border: '1px solid var(--border-color)',
+  borderRadius: '6px',
+  padding: '7px 10px',
+  fontSize: '12px',
 };
