@@ -22,20 +22,49 @@ function writeUint16BE(num) {
   return [(num >>> 8) & 0xff, num & 0xff];
 }
 
-export function buildMidiBlobFromNotes({
+const DRUM_SEMITONE_TO_GM_MIDI = {
+  0: 36,  // Kick -> Acoustic/Bass Drum 1
+  2: 38,  // Snare -> Acoustic Snare
+  4: 42,  // Closed Hi-Hat
+  5: 46,  // Open Hi-Hat
+  7: 39,  // Clap
+  9: 37,  // Rimshot / Side Stick
+  11: 45, // Low Tom
+  12: 49, // Crash Cymbal 1
+};
+
+function resolveMidiNoteNumber(note, { baseMidi = 60, isDrum = false } = {}) {
+  if (isDrum) {
+    const rawSemitone = Math.round(Number(note.pad ?? note.padIndex ?? note.semitone ?? 0));
+    if (rawSemitone in DRUM_SEMITONE_TO_GM_MIDI) {
+      return DRUM_SEMITONE_TO_GM_MIDI[rawSemitone];
+    }
+    const drumPalette = [36, 38, 42, 46, 39, 37, 45, 49];
+    return drumPalette[((rawSemitone % 8) + 8) % 8];
+  }
+  const rawMidi =
+    typeof note.midi === "number"
+      ? note.midi
+      : baseMidi + Number(note.semitone ?? 0);
+  return Math.max(0, Math.min(127, Math.round(rawMidi)));
+}
+
+function buildTrackChunkBytes({
   notes = [],
-  bpm = 120,
-  zoom = 50,
+  safeZoom = 50,
   trackName = "BellAudio MIDI",
   baseMidi = 60,
   ticksPerBeat = 480,
+  channel = 0,
+  isDrum = false,
+  includeTempoMeta = false,
+  tempoMicros = 500000,
 }) {
-  const safeBpm = Math.max(20, Math.min(300, Number(bpm) || 120));
-  const safeZoom = Math.max(10, Number(zoom) || 50);
-  const tempoMicros = Math.round(60_000_000 / safeBpm);
+  const safeChannel = isDrum ? 9 : Math.max(0, Math.min(15, channel));
+  const events = [];
 
-  const events = [
-    {
+  if (includeTempoMeta) {
+    events.push({
       tick: 0,
       order: 0,
       bytes: [
@@ -46,8 +75,8 @@ export function buildMidiBlobFromNotes({
         (tempoMicros >>> 8) & 0xff,
         tempoMicros & 0xff,
       ],
-    },
-  ];
+    });
+  }
 
   const nameBytes = Array.from(String(trackName || "Track")).map(
     (c) => c.charCodeAt(0) & 0x7f
@@ -71,11 +100,7 @@ export function buildMidiBlobFromNotes({
       Math.round((startBeats + durBeats) * ticksPerBeat)
     );
 
-    const rawMidi =
-      typeof note.midi === "number"
-        ? note.midi
-        : baseMidi + Number(note.semitone ?? 0);
-    const midiNote = Math.max(0, Math.min(127, Math.round(rawMidi)));
+    const midiNote = resolveMidiNoteNumber(note, { baseMidi, isDrum });
     const velByte = Math.max(
       1,
       Math.min(127, Math.round(((Number(note.velocity ?? 85) || 85) / 100) * 127))
@@ -84,12 +109,12 @@ export function buildMidiBlobFromNotes({
     events.push({
       tick: startTick,
       order: 3,
-      bytes: [0x90, midiNote, velByte],
+      bytes: [0x90 | safeChannel, midiNote, velByte],
     });
     events.push({
       tick: endTick,
       order: 2,
-      bytes: [0x80, midiNote, 0x00],
+      bytes: [0x80 | safeChannel, midiNote, 0x00],
     });
   });
 
@@ -110,6 +135,80 @@ export function buildMidiBlobFromNotes({
     trackData.push(...writeVarLen(delta), ...ev.bytes);
   }
 
+  return [
+    0x4d, 0x54, 0x72, 0x6b,
+    ...writeUint32BE(trackData.length),
+    ...trackData,
+  ];
+}
+
+export function buildMidiBlobFromNotes({
+  notes = [],
+  tracks = null,
+  bpm = 120,
+  zoom = 50,
+  trackName = "BellAudio MIDI",
+  baseMidi = 60,
+  ticksPerBeat = 480,
+  isDrum = false,
+}) {
+  const safeBpm = Math.max(20, Math.min(300, Number(bpm) || 120));
+  const safeZoom = Math.max(10, Number(zoom) || 50);
+  const tempoMicros = Math.round(60_000_000 / safeBpm);
+
+  if (Array.isArray(tracks) && tracks.length > 0) {
+    const tempoTrack = buildTrackChunkBytes({
+      notes: [],
+      safeZoom,
+      trackName: `${trackName || "Bellaudio"} Tempo`,
+      ticksPerBeat,
+      includeTempoMeta: true,
+      tempoMicros,
+    });
+
+    let melodicCh = 0;
+    const trackChunks = tracks.map((t) => {
+      const ch = t.isDrum ? 9 : melodicCh;
+      if (!t.isDrum) {
+        melodicCh = melodicCh + 1 === 9 ? 10 : (melodicCh + 1) % 16;
+      }
+      return buildTrackChunkBytes({
+        notes: t.notes || [],
+        safeZoom,
+        trackName: t.name || "Track",
+        baseMidi,
+        ticksPerBeat,
+        channel: ch,
+        isDrum: Boolean(t.isDrum),
+        includeTempoMeta: false,
+      });
+    });
+
+    const headerChunk = [
+      0x4d, 0x54, 0x68, 0x64,
+      ...writeUint32BE(6),
+      ...writeUint16BE(1),
+      ...writeUint16BE(1 + trackChunks.length),
+      ...writeUint16BE(ticksPerBeat),
+    ];
+
+    return new Blob([new Uint8Array([...headerChunk, ...tempoTrack, ...trackChunks.flat()])], {
+      type: "audio/midi",
+    });
+  }
+
+  const singleTrackChunk = buildTrackChunkBytes({
+    notes,
+    safeZoom,
+    trackName,
+    baseMidi,
+    ticksPerBeat,
+    channel: isDrum ? 9 : 0,
+    isDrum,
+    includeTempoMeta: true,
+    tempoMicros,
+  });
+
   const headerChunk = [
     0x4d, 0x54, 0x68, 0x64,
     ...writeUint32BE(6),
@@ -118,25 +217,28 @@ export function buildMidiBlobFromNotes({
     ...writeUint16BE(ticksPerBeat),
   ];
 
-  const trackChunk = [
-    0x4d, 0x54, 0x72, 0x6b,
-    ...writeUint32BE(trackData.length),
-    ...trackData,
-  ];
-
-  return new Blob([new Uint8Array([...headerChunk, ...trackChunk])], {
+  return new Blob([new Uint8Array([...headerChunk, ...singleTrackChunk])], {
     type: "audio/midi",
   });
 }
 
 export function downloadMidiFile({
   notes = [],
+  tracks = null,
   bpm = 120,
   zoom = 50,
   filename = "patron-bell-audio.mid",
   trackName = "BellAudio MIDI",
+  isDrum = false,
 }) {
-  const blob = buildMidiBlobFromNotes({ notes, bpm, zoom, trackName });
+  const blob = buildMidiBlobFromNotes({
+    notes,
+    tracks,
+    bpm,
+    zoom,
+    trackName,
+    isDrum,
+  });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;

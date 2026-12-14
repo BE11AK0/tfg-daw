@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const KnobControl = ({
   label,
@@ -73,27 +73,37 @@ const KnobControl = ({
   );
 };
 
-export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
+export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef, isPlaying = false }) => {
   const [levels, setLevels] = useState({});
   const [peaks, setPeaks] = useState({});
   const peaksRef = useRef({});
+  const byteBuffersRef = useRef({});
   const rafRef = useRef(null);
 
   const anySolo = tracks.some((t) => t.solo);
 
   useEffect(() => {
+    let active = true;
+
     const updateMeters = () => {
+      if (!active) return;
       const nextLevels = {};
       const nextPeaks = { ...peaksRef.current };
       const analysers = analysersRef?.current || {};
       let masterSum = 0;
+      let hasAnySignal = isPlaying;
 
       tracks.forEach((track) => {
         const analyser = analysers[track.id];
         const isAudible = !track.muted && (!anySolo || track.solo);
 
-        if (analyser && isAudible) {
-          const data = new Uint8Array(analyser.frequencyBinCount);
+        if (analyser && isAudible && isPlaying) {
+          const binCount = analyser.frequencyBinCount;
+          let data = byteBuffersRef.current[track.id];
+          if (!data || data.length !== binCount) {
+            data = new Uint8Array(binCount);
+            byteBuffersRef.current[track.id] = data;
+          }
           analyser.getByteTimeDomainData(data);
           let sum = 0;
           for (let i = 0; i < data.length; i++) {
@@ -109,29 +119,50 @@ export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
         }
 
         const prevPeak = nextPeaks[track.id] || 0;
-        nextPeaks[track.id] =
+        const decayedPeak =
           nextLevels[track.id] >= prevPeak
             ? nextLevels[track.id]
-            : Math.max(0, prevPeak - 0.8);
+            : Math.max(0, prevPeak - 1.2);
+        nextPeaks[track.id] = decayedPeak;
+        if (nextLevels[track.id] > 0 || decayedPeak > 0) {
+          hasAnySignal = true;
+        }
       });
 
       const masterLvl = Math.min(100, Math.round(Math.sqrt(masterSum)));
       nextLevels.master = masterLvl;
       const prevMasterPeak = nextPeaks.master || 0;
-      nextPeaks.master =
-        masterLvl >= prevMasterPeak ? masterLvl : Math.max(0, prevMasterPeak - 0.8);
+      const decayedMasterPeak =
+        masterLvl >= prevMasterPeak ? masterLvl : Math.max(0, prevMasterPeak - 1.2);
+      nextPeaks.master = decayedMasterPeak;
+      if (masterLvl > 0 || decayedMasterPeak > 0) {
+        hasAnySignal = true;
+      }
 
       peaksRef.current = nextPeaks;
       setLevels(nextLevels);
       setPeaks(nextPeaks);
-      rafRef.current = requestAnimationFrame(updateMeters);
+
+      if (hasAnySignal) {
+        rafRef.current = requestAnimationFrame(updateMeters);
+      } else {
+        rafRef.current = null;
+      }
     };
 
-    rafRef.current = requestAnimationFrame(updateMeters);
+    const hasPendingPeaks = Object.values(peaksRef.current).some((v) => v > 0);
+    if (isPlaying || hasPendingPeaks) {
+      rafRef.current = requestAnimationFrame(updateMeters);
+    }
+
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      active = false;
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
     };
-  }, [tracks, analysersRef, anySolo]);
+  }, [tracks, analysersRef, anySolo, isPlaying]);
 
   const handleResetChannel = (trackId) => {
     onUpdateTrack(trackId, {
@@ -142,6 +173,7 @@ export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
       eqHigh: 0,
       delayTime: 0,
       reverbSend: 0,
+      sidechain: 0,
     });
   };
 
@@ -344,6 +376,17 @@ export const Mixer = ({ tracks = [], onUpdateTrack, analysersRef }) => {
                 step={0.05}
                 onChange={(val) => onUpdateTrack(track.id, { reverbSend: val })}
               />
+              <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'center' }}>
+                <KnobControl
+                  label="Sidechain"
+                  value={track.sidechain ?? 0}
+                  defaultValue={0}
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  onChange={(val) => onUpdateTrack(track.id, { sidechain: val })}
+                />
+              </div>
             </div>
 
             {/* Fader + Vúmetro con Peak Hold */}

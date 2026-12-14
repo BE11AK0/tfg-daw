@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import './DrumRack.css';
+import { dawEngine } from '../Audio/dawEngine';
 
 const DEFAULT_PADS = [
   { id: 0, key: 'Q', label: 'Kick', semitone: 0 },
@@ -89,16 +90,6 @@ function presetToMatrix(presetKey) {
   return matrix;
 }
 
-function createNoiseBuffer(ctx, durationSec = 0.5) {
-  const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
-  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-  const channel = buffer.getChannelData(0);
-  for (let i = 0; i < length; i++) {
-    channel[i] = Math.random() * 2 - 1;
-  }
-  return buffer;
-}
-
 export const DrumRack = ({
   audioFiles = [],
   getAudioContext,
@@ -113,7 +104,6 @@ export const DrumRack = ({
 
   // 'pads' | 'sequencer'
   const [viewMode, setViewMode] = useState('sequencer');
-  const [selectedSeqPadId, setSelectedSeqPadId] = useState(0);
   const [stepMatrix, setStepMatrix] = useState(() => presetToMatrix('boomBap'));
 
   const [isPreviewing, setIsPreviewing] = useState(false);
@@ -121,221 +111,42 @@ export const DrumRack = ({
   const [currentStepIdx, setCurrentStepIdx] = useState(0);
 
   const decodedBuffersRef = useRef({});
-  const noiseBufferRef = useRef(null);
   const stepMatrixRef = useRef(stepMatrix);
-  stepMatrixRef.current = stepMatrix;
-
   const currentStepIdxRef = useRef(currentStepIdx);
-  currentStepIdxRef.current = currentStepIdx;
-
   const isRecordingSeqRef = useRef(isRecordingSeq);
-  isRecordingSeqRef.current = isRecordingSeq;
 
-  const triggerSynthDrum = useCallback((ctx, padId) => {
-    const now = ctx.currentTime;
+  useEffect(() => {
+    stepMatrixRef.current = stepMatrix;
+  }, [stepMatrix]);
 
-    if (!noiseBufferRef.current) {
-      noiseBufferRef.current = createNoiseBuffer(ctx, 1.0);
-    }
+  useEffect(() => {
+    currentStepIdxRef.current = currentStepIdx;
+  }, [currentStepIdx]);
 
-    // 0: Kick cálido con cuerpo y ataque limpio
-    if (padId === 0) {
-      const osc = ctx.createOscillator();
-      const lp = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
+  useEffect(() => {
+    isRecordingSeqRef.current = isRecordingSeq;
+  }, [isRecordingSeq]);
 
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(132, now);
-      osc.frequency.exponentialRampToValueAtTime(46, now + 0.14);
-
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(320, now);
-
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.92, now + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-
-      osc.connect(lp);
-      lp.connect(gain);
-      gain.connect(ctx.destination);
-
-      osc.start(now);
-      osc.stop(now + 0.3);
-      return;
-    }
-
-    // 1: Snare con cuerpo medio + ruido filtrado
-    if (padId === 1) {
-      const bodyOsc = ctx.createOscillator();
-      const bodyGain = ctx.createGain();
-      bodyOsc.type = 'triangle';
-      bodyOsc.frequency.setValueAtTime(185, now);
-      bodyOsc.frequency.exponentialRampToValueAtTime(92, now + 0.09);
-
-      bodyGain.gain.setValueAtTime(0.45, now);
-      bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      bodyOsc.connect(bodyGain);
-      bodyGain.connect(ctx.destination);
-      bodyOsc.start(now);
-      bodyOsc.stop(now + 0.13);
-
-      const noise = ctx.createBufferSource();
-      noise.buffer = noiseBufferRef.current;
-
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1750, now);
-      bp.Q.setValueAtTime(0.85, now);
-
-      const noiseGain = ctx.createGain();
-      noiseGain.gain.setValueAtTime(0.55, now);
-      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-
-      noise.connect(bp);
-      bp.connect(noiseGain);
-      noiseGain.connect(ctx.destination);
-      noise.start(now);
-      noise.stop(now + 0.19);
-      return;
-    }
-
-    // 2: Hi-Hat Cerrado (corto, seco y nítido)
-    if (padId === 2) {
-      const noise = ctx.createBufferSource();
-      noise.buffer = noiseBufferRef.current;
-
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.setValueAtTime(7600, now);
-
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(12500, now);
-
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.32, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-
-      noise.connect(hp);
-      hp.connect(lp);
-      lp.connect(gain);
-      gain.connect(ctx.destination);
-      noise.start(now);
-      noise.stop(now + 0.065);
-      return;
-    }
-
-    // 3: Hi-Hat Abierto (cola más larga y con aire, claramente distinto al cerrado)
-    if (padId === 3) {
-      const noise = ctx.createBufferSource();
-      noise.buffer = noiseBufferRef.current;
-
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.setValueAtTime(5600, now);
-
-      const lp = ctx.createBiquadFilter();
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(11200, now);
-
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.34, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
-
-      noise.connect(hp);
-      hp.connect(lp);
-      lp.connect(gain);
-      gain.connect(ctx.destination);
-      noise.start(now);
-      noise.stop(now + 0.31);
-      return;
-    }
-
-    // 4: Clap con doble ráfaga suave y filtro banda
-    if (padId === 4) {
-      [0, 0.014].forEach((offset, idx) => {
-        const noise = ctx.createBufferSource();
-        noise.buffer = noiseBufferRef.current;
-
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(1400, now + offset);
-        bp.Q.setValueAtTime(1.1, now + offset);
-
-        const gain = ctx.createGain();
-        const peak = idx === 0 ? 0.35 : 0.5;
-        gain.gain.setValueAtTime(peak, now + offset);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.16);
-
-        noise.connect(bp);
-        bp.connect(gain);
-        gain.connect(ctx.destination);
-        noise.start(now + offset);
-        noise.stop(now + offset + 0.17);
-      });
-      return;
-    }
-
-    // 5: Rimshot orgánico
-    if (padId === 5) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(420, now);
-      osc.frequency.exponentialRampToValueAtTime(190, now + 0.05);
-
-      gain.gain.setValueAtTime(0.42, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
-
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.075);
-      return;
-    }
-
-    // 6: Tom Low grave y redondo
-    if (padId === 6) {
-      const osc = ctx.createOscillator();
-      const lp = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(110, now);
-      osc.frequency.exponentialRampToValueAtTime(58, now + 0.2);
-
-      lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(380, now);
-
-      gain.gain.setValueAtTime(0.75, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-
-      osc.connect(lp);
-      lp.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.25);
-      return;
-    }
-
-    // 7: Crash / FX suave
-    const noise = ctx.createBufferSource();
-    noise.buffer = noiseBufferRef.current;
-
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.setValueAtTime(3800, now);
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-
-    noise.connect(hp);
-    hp.connect(gain);
-    gain.connect(ctx.destination);
-    noise.start(now);
-    noise.stop(now + 0.47);
-  }, []);
+  const ensurePadBuffer = useCallback(
+    async (padId, fileHandle) => {
+      if (!fileHandle) {
+        dawEngine.setPadSampleBuffer(padId, null);
+        return null;
+      }
+      const ctx = getAudioContext ? getAudioContext() : dawEngine.ensureContext();
+      if (!ctx) return null;
+      let buffer = decodedBuffersRef.current[fileHandle.name];
+      if (!buffer) {
+        const file = await fileHandle.getFile();
+        const arr = await file.arrayBuffer();
+        buffer = await ctx.decodeAudioData(arr);
+        decodedBuffersRef.current[fileHandle.name] = buffer;
+      }
+      dawEngine.setPadSampleBuffer(padId, buffer);
+      return buffer;
+    },
+    [getAudioContext]
+  );
 
   const playPadSoundOnly = useCallback(
     async (pad) => {
@@ -344,33 +155,26 @@ export const DrumRack = ({
         setActivePads((prev) => ({ ...prev, [pad.id]: false }));
       }, 130);
 
-      if (!getAudioContext) return;
-      const ctx = getAudioContext();
+      const ctx = getAudioContext ? getAudioContext() : dawEngine.ensureContext();
       if (!ctx) return;
 
       const assignedFile = padSamples[pad.id];
       if (assignedFile) {
         try {
-          let buffer = decodedBuffersRef.current[assignedFile.name];
-          if (!buffer) {
-            const file = await assignedFile.getFile();
-            const arr = await file.arrayBuffer();
-            buffer = await ctx.decodeAudioData(arr);
-            decodedBuffersRef.current[assignedFile.name] = buffer;
-          }
-          const src = ctx.createBufferSource();
-          src.buffer = buffer;
-          src.connect(ctx.destination);
-          src.start(0);
-          return;
-        } catch (err) {
+          await ensurePadBuffer(pad.id, assignedFile);
+        } catch {
           // Fallback al sinte cálido si falla la lectura del sample
+          dawEngine.setPadSampleBuffer(pad.id, null);
         }
       }
 
-      triggerSynthDrum(ctx, pad.id);
+      dawEngine.playDrumPad(pad.id, {
+        useDirectPadId: true,
+        velocity: 92,
+        trackGain: 0.9,
+      });
     },
-    [getAudioContext, padSamples, triggerSynthDrum]
+    [getAudioContext, padSamples, ensurePadBuffer]
   );
 
   const triggerPad = useCallback(
@@ -495,12 +299,14 @@ export const DrumRack = ({
         delete next[padId];
         return next;
       });
+      dawEngine.setPadSampleBuffer(padId, null);
       return;
     }
     const idx = Number(fileIndexStr);
     const fileHandle = audioFiles[idx];
     if (fileHandle) {
       setPadSamples((prev) => ({ ...prev, [padId]: fileHandle }));
+      ensurePadBuffer(padId, fileHandle).catch(() => {});
     }
   };
 

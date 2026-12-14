@@ -1,285 +1,23 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback, Fragment } from 'react';
 import './DawLayout.css';
 import { DrumRack } from './DrumRack';
 import { PianoRoll } from './PianoRoll';
 import { Mixer } from './Mixer';
-import { dawEngine } from '../audio/dawEngine';
+import { AudioWaveform } from './AudioWaveform';
+import { DrumPadIcon, PianoKeysIcon, MixerSlidersIcon } from './DawIcons';
+import { SettingsModal, ShortcutsModal, DialogModal } from './DawModals';
+import {
+  STORAGE_KEYS,
+  SECTION_PRESETS,
+  QUANTIZE_BEAT_OPTIONS,
+  DAW_THEMES,
+} from '../constants/themes';
+import { dawEngine } from '../Audio/dawEngine';
 import { downloadMidiFile } from '../Audio/midiExporter';
 
 const AUDIO_EXT_REGEX = /\.(wav|mp3|ogg|flac|m4a)$/i;
 const BEATS_PER_BAR = 4;
 const MAX_HISTORY = 40;
-
-const STORAGE_KEYS = {
-  THEME: 'bellaudio_theme_id',
-  PROJECT_SESSION: 'bellaudio_autosave_v1',
-};
-
-const SECTION_PRESETS = [
-  'Intro',
-  'Verso',
-  'Estribillo',
-  'Puente',
-  'Breakdown',
-  'Drop',
-  'Outro',
-];
-
-const QUANTIZE_BEAT_OPTIONS = [
-  { label: '1/4', beats: 1 },
-  { label: '1/8', beats: 0.5 },
-  { label: '1/16', beats: 0.25 },
-  { label: '1/32', beats: 0.125 },
-];
-
-const DAW_THEMES = [
-  {
-    id: 'purple',
-    name: 'Morado Estudio (Default)',
-    vars: {
-      '--bg-app': '#0c0714',
-      '--bg-bar': '#130b20',
-      '--bg-surface': '#170e26',
-      '--bg-timeline': '#0f0919',
-      '--bg-lane': '#110a1d',
-      '--bg-input': '#10091b',
-      '--bg-card': '#1d1230',
-      '--bg-card-hover': '#25173d',
-      '--bg-panel': '#170e26',
-      '--border-subtle': 'rgba(168, 85, 247, 0.22)',
-      '--border-active': 'rgba(192, 132, 252, 0.65)',
-      '--border-color': 'rgba(168, 85, 247, 0.22)',
-      '--text-main': '#f4ecff',
-      '--text-primary': '#f4ecff',
-      '--text-dim': '#b7a5d9',
-      '--text-secondary': '#b7a5d9',
-      '--purple-500': '#9333ea',
-      '--purple-600': '#7e22ce',
-      '--purple-400': '#c084fc',
-      '--accent-primary': '#9333ea',
-      '--accent-light': '#c084fc',
-      '--accent-dark': '#7e22ce',
-      '--playhead-color': '#e9d5ff',
-      '--grid-line': 'rgba(192, 132, 252, 0.18)',
-      '--clip-bg': 'rgba(126, 34, 206, 0.52)',
-      '--clip-selected-bg': 'rgba(147, 51, 234, 0.68)',
-      '--hover-tint': 'rgba(147, 51, 234, 0.18)',
-      '--active-tint': 'rgba(147, 51, 234, 0.35)',
-      '--track-color-1': '#9333ea',
-      '--track-color-4': '#c084fc',
-    },
-  },
-  {
-    id: 'emerald',
-    name: 'Esmeralda Analógico',
-    vars: {
-      '--bg-app': '#06110d',
-      '--bg-bar': '#0a1c15',
-      '--bg-surface': '#0e241b',
-      '--bg-timeline': '#081711',
-      '--bg-lane': '#0b1e16',
-      '--bg-input': '#091812',
-      '--bg-card': '#133025',
-      '--bg-card-hover': '#183d2f',
-      '--bg-panel': '#0e241b',
-      '--border-subtle': 'rgba(16, 185, 129, 0.24)',
-      '--border-active': 'rgba(52, 211, 153, 0.68)',
-      '--border-color': 'rgba(16, 185, 129, 0.24)',
-      '--text-main': '#ecfdf5',
-      '--text-primary': '#ecfdf5',
-      '--text-dim': '#86efac',
-      '--text-secondary': '#86efac',
-      '--purple-500': '#059669',
-      '--purple-600': '#047857',
-      '--purple-400': '#34d399',
-      '--accent-primary': '#059669',
-      '--accent-light': '#34d399',
-      '--accent-dark': '#047857',
-      '--playhead-color': '#fde047',
-      '--grid-line': 'rgba(52, 211, 153, 0.18)',
-      '--clip-bg': 'rgba(4, 120, 87, 0.52)',
-      '--clip-selected-bg': 'rgba(5, 150, 105, 0.72)',
-      '--hover-tint': 'rgba(16, 185, 129, 0.18)',
-      '--active-tint': 'rgba(16, 185, 129, 0.35)',
-      '--track-color-1': '#10b981',
-      '--track-color-4': '#34d399',
-    },
-  },
-  {
-    id: 'amber',
-    name: 'Ámbar Vintage',
-    vars: {
-      '--bg-app': '#120c06',
-      '--bg-bar': '#1c130a',
-      '--bg-surface': '#24180d',
-      '--bg-timeline': '#160f08',
-      '--bg-lane': '#1b1209',
-      '--bg-input': '#171008',
-      '--bg-card': '#302011',
-      '--bg-card-hover': '#3d2916',
-      '--bg-panel': '#24180d',
-      '--border-subtle': 'rgba(245, 158, 11, 0.24)',
-      '--border-active': 'rgba(251, 191, 36, 0.68)',
-      '--border-color': 'rgba(245, 158, 11, 0.24)',
-      '--text-main': '#fffbeb',
-      '--text-primary': '#fffbeb',
-      '--text-dim': '#fcd34d',
-      '--text-secondary': '#fcd34d',
-      '--purple-500': '#d97706',
-      '--purple-600': '#b45309',
-      '--purple-400': '#fbbf24',
-      '--accent-primary': '#d97706',
-      '--accent-light': '#fbbf24',
-      '--accent-dark': '#b45309',
-      '--playhead-color': '#fb7185',
-      '--grid-line': 'rgba(251, 191, 36, 0.18)',
-      '--clip-bg': 'rgba(180, 83, 9, 0.52)',
-      '--clip-selected-bg': 'rgba(217, 119, 6, 0.72)',
-      '--hover-tint': 'rgba(245, 158, 11, 0.18)',
-      '--active-tint': 'rgba(245, 158, 11, 0.35)',
-      '--track-color-1': '#f59e0b',
-      '--track-color-4': '#fbbf24',
-    },
-  },
-  {
-    id: 'cyan',
-    name: 'Cian Neón',
-    vars: {
-      '--bg-app': '#060f17',
-      '--bg-bar': '#0a1724',
-      '--bg-surface': '#0e1f30',
-      '--bg-timeline': '#08131d',
-      '--bg-lane': '#0b1926',
-      '--bg-input': '#09141f',
-      '--bg-card': '#132940',
-      '--bg-card-hover': '#183452',
-      '--bg-panel': '#0e1f30',
-      '--border-subtle': 'rgba(14, 165, 233, 0.24)',
-      '--border-active': 'rgba(56, 189, 248, 0.68)',
-      '--border-color': 'rgba(14, 165, 233, 0.24)',
-      '--text-main': '#f0f9ff',
-      '--text-primary': '#f0f9ff',
-      '--text-dim': '#7dd3fc',
-      '--text-secondary': '#7dd3fc',
-      '--purple-500': '#0284c7',
-      '--purple-600': '#0369a1',
-      '--purple-400': '#38bdf8',
-      '--accent-primary': '#0284c7',
-      '--accent-light': '#38bdf8',
-      '--accent-dark': '#0369a1',
-      '--playhead-color': '#f43f5e',
-      '--grid-line': 'rgba(56, 189, 248, 0.18)',
-      '--clip-bg': 'rgba(3, 105, 161, 0.52)',
-      '--clip-selected-bg': 'rgba(2, 132, 199, 0.72)',
-      '--hover-tint': 'rgba(14, 165, 233, 0.18)',
-      '--active-tint': 'rgba(14, 165, 233, 0.35)',
-      '--track-color-1': '#0ea5e9',
-      '--track-color-4': '#38bdf8',
-    },
-  },
-  {
-    id: 'crimson',
-    name: 'Carmesí MPC',
-    vars: {
-      '--bg-app': '#14070a',
-      '--bg-bar': '#1f0b10',
-      '--bg-surface': '#260e14',
-      '--bg-timeline': '#18090c',
-      '--bg-lane': '#1d0b0f',
-      '--bg-input': '#19090d',
-      '--bg-card': '#33121a',
-      '--bg-card-hover': '#401721',
-      '--bg-panel': '#260e14',
-      '--border-subtle': 'rgba(244, 63, 94, 0.24)',
-      '--border-active': 'rgba(251, 113, 133, 0.68)',
-      '--border-color': 'rgba(244, 63, 94, 0.24)',
-      '--text-main': '#fff1f2',
-      '--text-primary': '#fff1f2',
-      '--text-dim': '#fda4af',
-      '--text-secondary': '#fda4af',
-      '--purple-500': '#e11d48',
-      '--purple-600': '#be123c',
-      '--purple-400': '#fb7185',
-      '--accent-primary': '#e11d48',
-      '--accent-light': '#fb7185',
-      '--accent-dark': '#be123c',
-      '--playhead-color': '#38bdf8',
-      '--grid-line': 'rgba(251, 113, 133, 0.18)',
-      '--clip-bg': 'rgba(190, 18, 60, 0.52)',
-      '--clip-selected-bg': 'rgba(225, 29, 72, 0.72)',
-      '--hover-tint': 'rgba(244, 63, 94, 0.18)',
-      '--active-tint': 'rgba(244, 63, 94, 0.35)',
-      '--track-color-1': '#f43f5e',
-      '--track-color-4': '#fb7185',
-    },
-  },
-  {
-    id: 'daylight',
-    name: 'Modo Claro Estudio',
-    vars: {
-      '--bg-app': '#f3e8ff',
-      '--bg-bar': '#e9d5ff',
-      '--bg-surface': '#f5f3ff',
-      '--bg-timeline': '#faf5ff',
-      '--bg-lane': '#ffffff',
-      '--bg-input': '#ffffff',
-      '--bg-card': '#ede9fe',
-      '--bg-card-hover': '#ddd6fe',
-      '--bg-panel': '#e9d5ff',
-      '--border-subtle': 'rgba(126, 34, 206, 0.24)',
-      '--border-active': 'rgba(126, 34, 206, 0.65)',
-      '--border-color': 'rgba(126, 34, 206, 0.24)',
-      '--text-main': '#1e1b4b',
-      '--text-primary': '#1e1b4b',
-      '--text-dim': '#5b21b6',
-      '--text-secondary': '#5b21b6',
-      '--purple-500': '#7c3aed',
-      '--purple-600': '#6d28d9',
-      '--purple-400': '#8b5cf6',
-      '--accent-primary': '#7c3aed',
-      '--accent-light': '#8b5cf6',
-      '--accent-dark': '#6d28d9',
-      '--playhead-color': '#e11d48',
-      '--grid-line': 'rgba(126, 34, 206, 0.18)',
-      '--clip-bg': 'rgba(124, 58, 237, 0.28)',
-      '--clip-selected-bg': 'rgba(124, 58, 237, 0.48)',
-      '--hover-tint': 'rgba(124, 58, 237, 0.14)',
-      '--active-tint': 'rgba(124, 58, 237, 0.26)',
-      '--track-color-1': '#7c3aed',
-      '--track-color-4': '#9333ea',
-    },
-  },
-];
-
-const DrumPadIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-    <rect x="2" y="2" width="5" height="5" rx="1" />
-    <rect x="9" y="2" width="5" height="5" rx="1" />
-    <rect x="2" y="9" width="5" height="5" rx="1" />
-    <rect x="9" y="9" width="5" height="5" rx="1" />
-  </svg>
-);
-
-const PianoKeysIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
-    <rect x="1.5" y="2" width="13" height="12" rx="1.5" />
-    <line x1="5.8" y1="2" x2="5.8" y2="14" />
-    <line x1="10.2" y1="2" x2="10.2" y2="14" />
-    <rect x="4.3" y="2" width="2.8" height="7" fill="currentColor" stroke="none" />
-    <rect x="8.8" y="2" width="2.8" height="7" fill="currentColor" stroke="none" />
-  </svg>
-);
-
-const MixerSlidersIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-    <line x1="3.5" y1="2" x2="3.5" y2="14" />
-    <line x1="8" y1="2" x2="8" y2="14" />
-    <line x1="12.5" y1="2" x2="12.5" y2="14" />
-    <rect x="2" y="4.5" width="3" height="2.5" rx="0.8" fill="currentColor" />
-    <rect x="6.5" y="9.5" width="3" height="2.5" rx="0.8" fill="currentColor" />
-    <rect x="11" y="6" width="3" height="2.5" rx="0.8" fill="currentColor" />
-  </svg>
-);
 
 function isTauriRuntime() {
   if (typeof window === 'undefined') return false;
@@ -292,6 +30,10 @@ function createFileHandleAdapter(file) {
     kind: 'file',
     getFile: async () => file,
   };
+}
+
+function createClipId() {
+  return Date.now() + Math.floor(Math.random() * 1000);
 }
 
 function cloneSnapshot(tracks, sections, loopState) {
@@ -324,7 +66,7 @@ function readSavedSession() {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch (e) {
+  } catch {
     return null;
   }
 }
@@ -335,7 +77,9 @@ function readSavedThemeId() {
     if (saved && DAW_THEMES.some((t) => t.id === saved)) {
       return saved;
     }
-  } catch (e) {}
+  } catch {
+    // Ignore storage read errors
+  }
   return 'purple';
 }
 
@@ -343,6 +87,7 @@ const createInitialTracks = () => [
   {
     id: 1,
     name: 'Pista 1: Drums',
+    type: 'drums',
     color: 'var(--track-color-1)',
     volume: 0.8,
     pan: 0,
@@ -359,6 +104,7 @@ const createInitialTracks = () => [
   {
     id: 2,
     name: 'Pista 2: Synth MIDI',
+    type: 'synth',
     color: 'var(--track-color-4)',
     volume: 0.7,
     pan: 0,
@@ -374,65 +120,9 @@ const createInitialTracks = () => [
   },
 ];
 
-const AudioWaveform = ({
-  audioBuffer,
-  color = 'var(--accent-light)',
-  originalWidth,
-  clipWidth,
-  clipOffset = 0,
-  height = 40,
-}) => {
-  const canvasRef = useRef(null);
-
-  useEffect(() => {
-    if (!audioBuffer || !canvasRef.current || originalWidth <= 0) return;
-    const canvas = canvasRef.current;
-    const ctx = canvas.getContext('2d');
-
-    const resolvedColor =
-      typeof color === 'string' && color.startsWith('var(')
-        ? getComputedStyle(document.documentElement)
-            .getPropertyValue(color.slice(4, -1).trim())
-            .trim() || '#c084fc'
-        : color;
-
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = resolvedColor;
-
-    const data = audioBuffer.getChannelData(0);
-    const step = Math.max(1, Math.ceil(data.length / originalWidth));
-    const amp = height / 2;
-
-    const offCanvas = document.createElement('canvas');
-    offCanvas.width = originalWidth;
-    offCanvas.height = height;
-    const offCtx = offCanvas.getContext('2d');
-    offCtx.fillStyle = resolvedColor;
-
-    for (let i = 0; i < originalWidth; i++) {
-      let min = 1.0;
-      let max = -1.0;
-      for (let j = 0; j < step; j++) {
-        const datum = data[i * step + j];
-        if (datum < min) min = datum;
-        if (datum > max) max = datum;
-      }
-      offCtx.fillRect(i, (1 + min) * amp, 1, Math.max(1, (max - min) * amp));
-    }
-
-    const iterations = Math.ceil((clipWidth + clipOffset) / originalWidth);
-    for (let i = 0; i < iterations; i++) {
-      ctx.drawImage(offCanvas, i * originalWidth - clipOffset, 0);
-    }
-  }, [audioBuffer, originalWidth, clipWidth, clipOffset, height, color]);
-
-  return <canvas ref={canvasRef} width={clipWidth} height={height} />;
-};
-
 export const DawLayout = () => {
-  const savedSessionRef = useRef(readSavedSession());
+  const [initialSession] = useState(() => readSavedSession());
 
-  const [rootHandle, setRootHandle] = useState(null);
   const [currentFolderHandle, setCurrentFolderHandle] = useState(null);
   const [folderHistory, setFolderHistory] = useState([]);
   const [folderItems, setFolderItems] = useState([]);
@@ -442,7 +132,7 @@ export const DawLayout = () => {
   const [runtimeMode] = useState(() => (isTauriRuntime() ? 'Tauri Desktop' : 'Web'));
 
   const [projectName, setProjectName] = useState(
-    () => savedSessionRef.current?.projectName || 'TFG_Track_01'
+    () => initialSession?.projectName || 'TFG_Track_01'
   );
   const [isFileMenuOpen, setIsFileMenuOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -467,30 +157,30 @@ export const DawLayout = () => {
   const [resizingClip, setResizingClip] = useState(null);
 
   const [sidebarWidth, setSidebarWidth] = useState(
-    () => savedSessionRef.current?.layoutSizes?.sidebarWidth || 260
+    () => initialSession?.layoutSizes?.sidebarWidth || 260
   );
   const [bottomPanelHeight, setBottomPanelHeight] = useState(
-    () => savedSessionRef.current?.layoutSizes?.bottomPanelHeight || 260
+    () => initialSession?.layoutSizes?.bottomPanelHeight || 260
   );
   const [trackHeaderWidth, setTrackHeaderWidth] = useState(
-    () => savedSessionRef.current?.layoutSizes?.trackHeaderWidth || 170
+    () => initialSession?.layoutSizes?.trackHeaderWidth || 170
   );
   const [resizingPane, setResizingPane] = useState(null);
 
   const [loopEnabled, setLoopEnabled] = useState(
-    () => Boolean(savedSessionRef.current?.loopEnabled)
+    () => Boolean(initialSession?.loopEnabled)
   );
   const [loopStartBeats, setLoopStartBeats] = useState(
-    () => savedSessionRef.current?.loopStartBeats ?? 0
+    () => initialSession?.loopStartBeats ?? 0
   );
   const [loopEndBeats, setLoopEndBeats] = useState(
-    () => savedSessionRef.current?.loopEndBeats ?? 8
+    () => initialSession?.loopEndBeats ?? 8
   );
 
   const [sections, setSections] = useState(() =>
-    Array.isArray(savedSessionRef.current?.sections) &&
-    savedSessionRef.current.sections.length > 0
-      ? savedSessionRef.current.sections
+    Array.isArray(initialSession?.sections) &&
+    initialSession.sections.length > 0
+      ? initialSession.sections
       : [
           { id: 'sec-1', label: 'Intro', startBar: 0, lengthBars: 4 },
           { id: 'sec-2', label: 'Verso', startBar: 4, lengthBars: 4 },
@@ -510,12 +200,12 @@ export const DawLayout = () => {
   const [redoStack, setRedoStack] = useState([]);
 
   const [tracks, setTracks] = useState(() => {
-    const restored = normalizeRestoredTracks(savedSessionRef.current?.tracks);
+    const restored = normalizeRestoredTracks(initialSession?.tracks);
     return restored && restored.length > 0 ? restored : createInitialTracks();
   });
 
   const [isPlaying, setIsPlaying] = useState(false);
-  const [bpm, setBpm] = useState(() => savedSessionRef.current?.bpm || 120);
+  const [bpm, setBpm] = useState(() => initialSession?.bpm || 120);
   const [playheadPosition, setPlayheadPosition] = useState(0);
   const [metronomeActive, setMetronomeActive] = useState(false);
 
@@ -552,31 +242,36 @@ export const DawLayout = () => {
 
   const playStartPositionRef = useRef(0);
   const isPlayingRef = useRef(isPlaying);
-  isPlayingRef.current = isPlaying;
-
   const tracksRef = useRef(tracks);
-  tracksRef.current = tracks;
-
   const sectionsRef = useRef(sections);
-  sectionsRef.current = sections;
-
   const metronomeActiveRef = useRef(metronomeActive);
-  metronomeActiveRef.current = metronomeActive;
-
   const bpmRef = useRef(bpm);
-  bpmRef.current = bpm;
-
   const loopEnabledRef = useRef(loopEnabled);
-  loopEnabledRef.current = loopEnabled;
-
   const loopStartBeatsRef = useRef(loopStartBeats);
-  loopStartBeatsRef.current = loopStartBeats;
-
   const loopEndBeatsRef = useRef(loopEndBeats);
-  loopEndBeatsRef.current = loopEndBeats;
-
   const hasUnsavedChangesRef = useRef(hasUnsavedChanges);
-  hasUnsavedChangesRef.current = hasUnsavedChanges;
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+    tracksRef.current = tracks;
+    sectionsRef.current = sections;
+    metronomeActiveRef.current = metronomeActive;
+    bpmRef.current = bpm;
+    loopEnabledRef.current = loopEnabled;
+    loopStartBeatsRef.current = loopStartBeats;
+    loopEndBeatsRef.current = loopEndBeats;
+    hasUnsavedChangesRef.current = hasUnsavedChanges;
+  }, [
+    isPlaying,
+    tracks,
+    sections,
+    metronomeActive,
+    bpm,
+    loopEnabled,
+    loopStartBeats,
+    loopEndBeats,
+    hasUnsavedChanges,
+  ]);
 
   const activeTheme = useMemo(
     () => DAW_THEMES.find((t) => t.id === activeThemeId) || DAW_THEMES[0],
@@ -590,7 +285,9 @@ export const DawLayout = () => {
     });
     try {
       localStorage.setItem(STORAGE_KEYS.THEME, activeTheme.id);
-    } catch (e) {}
+    } catch {
+      // Ignore storage write errors
+    }
   }, [activeTheme]);
 
   const buildSerializableProjectData = useCallback(() => {
@@ -613,6 +310,7 @@ export const DawLayout = () => {
       tracks: tracks.map((t) => ({
         id: t.id,
         name: t.name,
+        type: t.type,
         color: t.color,
         volume: t.volume,
         pan: t.pan,
@@ -652,7 +350,9 @@ export const DawLayout = () => {
     try {
       const payload = buildSerializableProjectData();
       localStorage.setItem(STORAGE_KEYS.PROJECT_SESSION, JSON.stringify(payload));
-    } catch (e) {}
+    } catch {
+      // Ignore storage write errors
+    }
 
     if (isFirstMountRef.current) {
       isFirstMountRef.current = false;
@@ -676,7 +376,9 @@ export const DawLayout = () => {
     const projectData = buildSerializableProjectData();
     try {
       localStorage.setItem(STORAGE_KEYS.PROJECT_SESSION, JSON.stringify(projectData));
-    } catch (e) {}
+    } catch {
+      // Ignore storage write errors
+    }
 
     const jsonBlob = new Blob([JSON.stringify(projectData, null, 2)], {
       type: 'application/json;charset=utf-8',
@@ -699,16 +401,6 @@ export const DawLayout = () => {
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
-
-    const tauriInvoke = window.__TAURI_INTERNALS__?.invoke || window.__TAURI__?.core?.invoke;
-    if (isTauriRuntime() && typeof tauriInvoke === 'function') {
-      tauriInvoke('plugin:event|listen', {
-        event: 'tauri://close-requested',
-        target: { kind: 'AnyLabel' },
-        handler: 0,
-      }).catch(() => {});
-    }
-
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
@@ -723,60 +415,83 @@ export const DawLayout = () => {
     setIsBottomPanelOpen(true);
   };
 
-  const getAudioContext = () => {
+  const getAudioContext = useCallback(() => {
     if (!audioCtxRef.current) {
-      audioCtxRef.current =
-        dawEngine.ctx || new (window.AudioContext || window.webkitAudioContext)();
-      dawEngine.ctx = audioCtxRef.current;
-    }
-    if (audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume();
+      audioCtxRef.current = dawEngine.ensureContext();
+    } else if (audioCtxRef.current.state === 'suspended') {
+      audioCtxRef.current.resume().catch(() => {});
     }
     return audioCtxRef.current;
-  };
+  }, []);
 
-  const refreshAudioDevices = useCallback(async () => {
+  const queryAudioDevices = useCallback(async () => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
-      setAudioDeviceStatus('Este navegador no permite listar dispositivos de audio.');
-      return;
+      return {
+        inputs: [],
+        outputs: [],
+        status: 'Este navegador no permite listar dispositivos de audio.',
+      };
     }
     try {
       let devices = await navigator.mediaDevices.enumerateDevices();
-      const hasLabels = devices.some((d) => d.label && d.label.trim() !== '');
+      let hasLabels = devices.some((d) => d.label && d.label.trim() !== '');
+      let status = hasLabels ? 'Dispositivos sincronizados.' : '';
+
       if (!hasLabels && navigator.mediaDevices.getUserMedia) {
         try {
           const tempStream = await navigator.mediaDevices.getUserMedia({ audio: true });
           tempStream.getTracks().forEach((t) => t.stop());
           devices = await navigator.mediaDevices.enumerateDevices();
-        } catch (permErr) {
-          setAudioDeviceStatus('Permiso de micrófono no concedido; mostrando dispositivos básicos.');
+          hasLabels = devices.some((d) => d.label && d.label.trim() !== '');
+          if (hasLabels) status = 'Dispositivos sincronizados.';
+        } catch {
+          status = 'Permiso de micrófono no concedido; mostrando dispositivos básicos.';
         }
       }
 
-      const inputs = devices.filter((d) => d.kind === 'audioinput');
-      const outputs = devices.filter((d) => d.kind === 'audiooutput');
-      setAudioInputs(inputs);
-      setAudioOutputs(outputs);
-      if (hasLabels) setAudioDeviceStatus('Dispositivos sincronizados.');
-    } catch (err) {
-      setAudioDeviceStatus('No se pudieron cargar los dispositivos de audio.');
+      return {
+        inputs: devices.filter((d) => d.kind === 'audioinput'),
+        outputs: devices.filter((d) => d.kind === 'audiooutput'),
+        status,
+      };
+    } catch {
+      return {
+        inputs: [],
+        outputs: [],
+        status: 'No se pudieron cargar los dispositivos de audio.',
+      };
     }
   }, []);
 
+  const refreshAudioDevices = useCallback(async () => {
+    const result = await queryAudioDevices();
+    setAudioInputs(result.inputs);
+    setAudioOutputs(result.outputs);
+    if (result.status) setAudioDeviceStatus(result.status);
+  }, [queryAudioDevices]);
+
   useEffect(() => {
-    if (isSettingsOpen) {
-      refreshAudioDevices();
-    }
-  }, [isSettingsOpen, refreshAudioDevices]);
+    if (!isSettingsOpen) return;
+    let cancelled = false;
+    queryAudioDevices().then((result) => {
+      if (cancelled) return;
+      setAudioInputs(result.inputs);
+      setAudioOutputs(result.outputs);
+      if (result.status) setAudioDeviceStatus(result.status);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSettingsOpen, queryAudioDevices]);
 
   const handleSelectAudioOutput = async (deviceId) => {
     setSelectedOutputId(deviceId);
     const ctx = getAudioContext();
-    if (typeof ctx.setSinkId === 'function') {
+    if (typeof ctx?.setSinkId === 'function') {
       try {
         await ctx.setSinkId(deviceId === 'default' ? '' : deviceId);
         setAudioDeviceStatus('Salida de audio actualizada.');
-      } catch (err) {
+      } catch {
         setAudioDeviceStatus('No se pudo cambiar la salida de audio en este entorno.');
       }
     } else {
@@ -793,7 +508,7 @@ export const DawLayout = () => {
       });
       stream.getTracks().forEach((t) => t.stop());
       setAudioDeviceStatus('Entrada de audio verificada y lista.');
-    } catch (err) {
+    } catch {
       setAudioDeviceStatus('No se pudo activar la entrada seleccionada.');
     }
   };
@@ -853,14 +568,40 @@ export const DawLayout = () => {
     });
   }, []);
 
-  const selectedClipEntry = useMemo(() => {
-    for (const track of tracks) {
-      const found = (track.clips || []).find((c) => c.id === selectedClipId);
-      if (found) {
-        return { trackId: track.id, clip: found };
-      }
+  const stopPlayback = useCallback(() => {
+    if (countInTimerRef.current) {
+      clearInterval(countInTimerRef.current);
+      countInTimerRef.current = null;
     }
-    return null;
+    setCountInRemaining(0);
+    setIsRecording(false);
+    setIsPlaying(false);
+    if (animationFrameRef.current) {
+      cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+    if (metronomeTimerRef.current) {
+      clearInterval(metronomeTimerRef.current);
+      metronomeTimerRef.current = null;
+    }
+    dawEngine.stopAll();
+    activeSourcesRef.current.forEach((source) => {
+      try {
+        source.stop();
+      } catch {
+        // Ignore stopped sources
+      }
+    });
+    activeSourcesRef.current = [];
+  }, []);
+
+  const selectedClipEntry = useMemo(() => {
+    const foundTrack = tracks.find((t) =>
+      (t.clips || []).some((c) => c.id === selectedClipId)
+    );
+    if (!foundTrack) return null;
+    const foundClip = foundTrack.clips.find((c) => c.id === selectedClipId);
+    return foundClip ? { trackId: foundTrack.id, clip: foundClip } : null;
   }, [tracks, selectedClipId]);
 
   const selectedNote = useMemo(() => {
@@ -884,67 +625,76 @@ export const DawLayout = () => {
     return Math.max(32, clipBeats + 8, notesBeats);
   }, [selectedClipEntry, zoom]);
 
-  const handleUpdateSelectedClipNotes = (nextNotes) => {
-    const safeNotes = (Array.isArray(nextNotes) ? nextNotes : []).map((n) => ({
-      ...n,
-      velocity: typeof n.velocity === 'number' ? n.velocity : defaultVelocity,
-    }));
+  const handleUpdateSelectedClipNotes = useCallback(
+    (nextNotes, options = {}) => {
+      const safeNotes = (Array.isArray(nextNotes) ? nextNotes : []).map((n) => ({
+        ...n,
+        velocity: typeof n.velocity === 'number' ? n.velocity : defaultVelocity,
+      }));
 
-    pushHistory();
+      if (!options?.skipHistory) {
+        pushHistory();
+      }
 
-    if (!selectedClipEntry) {
-      const targetTrack =
-        tracksRef.current.find((t) => t.id === 2 || t.name.toLowerCase().includes('synth')) ||
-        tracksRef.current[0];
-      if (!targetTrack) return;
+      if (!selectedClipEntry) {
+        const targetTrack =
+          tracksRef.current.find(
+            (t) =>
+              t.type === 'synth' ||
+              t.id === 2 ||
+              t.name.toLowerCase().includes('synth')
+          ) || tracksRef.current[0];
+        if (!targetTrack) return;
 
-      const maxEnd = safeNotes.reduce(
-        (acc, n) => Math.max(acc, (n.start || 0) + (n.duration || zoom)),
-        zoom * 4
+        const maxEnd = safeNotes.reduce(
+          (acc, n) => Math.max(acc, (n.start || 0) + (n.duration || zoom)),
+          zoom * 4
+        );
+        const autoClipId = Date.now();
+        const autoClip = {
+          id: autoClipId,
+          name: 'Clip MIDI',
+          start: 0,
+          width: Math.max(zoom * 4, maxEnd),
+          clipOffset: 0,
+          audioBuffer: null,
+          notes: safeNotes,
+        };
+
+        setTracks((prevTracks) =>
+          prevTracks.map((t) =>
+            t.id === targetTrack.id ? { ...t, clips: [...t.clips, autoClip] } : t
+          )
+        );
+        setSelectedClipId(autoClipId);
+        return;
+      }
+
+      const maxNoteEnd = safeNotes.reduce(
+        (acc, n) => Math.max(acc, (n.start || 0) + (n.duration || 0)),
+        0
       );
-      const autoClipId = Date.now();
-      const autoClip = {
-        id: autoClipId,
-        name: 'Clip MIDI',
-        start: 0,
-        width: Math.max(zoom * 4, maxEnd),
-        clipOffset: 0,
-        audioBuffer: null,
-        notes: safeNotes,
-      };
 
       setTracks((prevTracks) =>
-        prevTracks.map((t) =>
-          t.id === targetTrack.id ? { ...t, clips: [...t.clips, autoClip] } : t
-        )
+        prevTracks.map((t) => {
+          if (t.id !== selectedClipEntry.trackId) return t;
+          return {
+            ...t,
+            clips: t.clips.map((c) =>
+              c.id === selectedClipEntry.clip.id
+                ? {
+                    ...c,
+                    notes: safeNotes,
+                    width: Math.max(c.width, maxNoteEnd),
+                  }
+                : c
+            ),
+          };
+        })
       );
-      setSelectedClipId(autoClipId);
-      return;
-    }
-
-    const maxNoteEnd = safeNotes.reduce(
-      (acc, n) => Math.max(acc, (n.start || 0) + (n.duration || 0)),
-      0
-    );
-
-    setTracks((prevTracks) =>
-      prevTracks.map((t) => {
-        if (t.id !== selectedClipEntry.trackId) return t;
-        return {
-          ...t,
-          clips: t.clips.map((c) =>
-            c.id === selectedClipEntry.clip.id
-              ? {
-                  ...c,
-                  notes: safeNotes,
-                  width: Math.max(c.width, maxNoteEnd),
-                }
-              : c
-          ),
-        };
-      })
-    );
-  };
+    },
+    [defaultVelocity, pushHistory, selectedClipEntry, zoom]
+  );
 
   const handleChangeVelocity = (newVel) => {
     const clamped = Math.max(1, Math.min(100, Number(newVel) || 85));
@@ -961,33 +711,35 @@ export const DawLayout = () => {
   const handleDuplicateSelectedClip = useCallback(() => {
     if (!selectedClipEntry) return;
     const { trackId, clip } = selectedClipEntry;
-    pushHistory();
+    const targetTrack = tracksRef.current.find((t) => t.id === trackId);
+    if (!targetTrack) return;
 
-    setTracks((prevTracks) =>
-      prevTracks.map((t) => {
-        if (t.id !== trackId) return t;
-        const newStart = (clip.start || 0) + (clip.width || zoom * 4);
-        const newEnd = newStart + (clip.width || zoom * 4);
-        const isOccupied = (t.clips || []).some(
-          (c) => newStart < (c.start || 0) + (c.width || 0) && newEnd > (c.start || 0)
-        );
-        if (isOccupied) return t;
-
-        const newClipId = Date.now() + Math.floor(Math.random() * 1000);
-        const duplicatedClip = {
-          ...clip,
-          id: newClipId,
-          name: `${clip.name || 'Clip'} (Copia)`,
-          start: newStart,
-          notes: (clip.notes || []).map((n, idx) => ({
-            ...n,
-            id: n.id ? `${n.id}-dup-${idx}` : `note-dup-${Date.now()}-${idx}`,
-          })),
-        };
-        setSelectedClipId(newClipId);
-        return { ...t, clips: [...t.clips, duplicatedClip] };
-      })
+    const newStart = (clip.start || 0) + (clip.width || zoom * 4);
+    const newEnd = newStart + (clip.width || zoom * 4);
+    const isOccupied = (targetTrack.clips || []).some(
+      (c) => newStart < (c.start || 0) + (c.width || 0) && newEnd > (c.start || 0)
     );
+    if (isOccupied) return;
+
+    const newClipId = Date.now() + Math.floor(Math.random() * 1000);
+    const duplicatedClip = {
+      ...clip,
+      id: newClipId,
+      name: `${clip.name || 'Clip'} (Copia)`,
+      start: newStart,
+      notes: (clip.notes || []).map((n, idx) => ({
+        ...n,
+        id: n.id ? `${n.id}-dup-${idx}` : `note-dup-${Date.now()}-${idx}`,
+      })),
+    };
+
+    pushHistory();
+    setTracks((prevTracks) =>
+      prevTracks.map((t) =>
+        t.id === trackId ? { ...t, clips: [...t.clips, duplicatedClip] } : t
+      )
+    );
+    setSelectedClipId(newClipId);
   }, [selectedClipEntry, zoom, pushHistory]);
 
   const handleSplitSelectedClipAtPlayhead = useCallback(() => {
@@ -1040,19 +792,35 @@ export const DawLayout = () => {
   }, [selectedClipEntry, playheadPosition, pushHistory]);
 
   const handleExportMidi = useCallback(() => {
-    const midiNotes =
-      selectedClipEntry?.clip?.notes && selectedClipEntry.clip.notes.length > 0
-        ? selectedClipEntry.clip.notes
-        : tracks.flatMap((t) =>
-            (t.clips || []).flatMap((c) =>
-              (c.notes || []).map((n) => ({
-                ...n,
-                start: (c.start || 0) + (n.start || 0),
-              }))
-            )
-          );
+    if (selectedClipEntry?.clip?.notes && selectedClipEntry.clip.notes.length > 0) {
+      const parentTrack = tracks.find((t) => t.id === selectedClipEntry.trackId);
+      const isDrum = dawEngine._isDrumTrack(parentTrack);
+      const baseName = selectedClipEntry.clip.name || projectName || 'bellaudio-midi';
+      downloadMidiFile({
+        notes: selectedClipEntry.clip.notes,
+        bpm,
+        zoom,
+        filename: `${baseName.toLowerCase().replace(/[^a-z0-9-_]+/gi, '-')}.mid`,
+        trackName: baseName,
+        isDrum,
+      });
+      return;
+    }
 
-    if (!midiNotes || midiNotes.length === 0) {
+    const midiTracks = tracks
+      .map((t) => ({
+        name: t.name || `Pista ${t.id}`,
+        isDrum: dawEngine._isDrumTrack(t),
+        notes: (t.clips || []).flatMap((c) =>
+          (c.notes || []).map((n) => ({
+            ...n,
+            start: (c.start || 0) + (n.start || 0),
+          }))
+        ),
+      }))
+      .filter((t) => t.notes.length > 0);
+
+    if (midiTracks.length === 0) {
       showNotice(
         'Sin notas MIDI',
         'No hay notas MIDI en la pista o clip seleccionado para exportar a .mid.'
@@ -1060,9 +828,9 @@ export const DawLayout = () => {
       return;
     }
 
-    const baseName = selectedClipEntry?.clip?.name || projectName || 'bellaudio-midi';
+    const baseName = projectName || 'bellaudio-midi';
     downloadMidiFile({
-      notes: midiNotes,
+      tracks: midiTracks,
       bpm,
       zoom,
       filename: `${baseName.toLowerCase().replace(/[^a-z0-9-_]+/gi, '-')}.mid`,
@@ -1089,10 +857,12 @@ export const DawLayout = () => {
     setTracks(createInitialTracks());
     try {
       localStorage.removeItem(STORAGE_KEYS.PROJECT_SESSION);
-    } catch (e) {}
+    } catch {
+      // Ignore storage errors
+    }
     setHasUnsavedChanges(false);
     setIsFileMenuOpen(false);
-  }, [pushHistory]);
+  }, [pushHistory, stopPlayback]);
 
   const handleNewProject = () => {
     setIsFileMenuOpen(false);
@@ -1313,134 +1083,123 @@ export const DawLayout = () => {
     };
   }, []);
 
-  const stopPreviewAudio = () => {
+  const stopPreviewAudio = useCallback(() => {
     if (previewAudioRef.current) {
       try {
         previewAudioRef.current.stop();
-      } catch (e) {}
+      } catch {
+        // Ignore stopped preview
+      }
       previewAudioRef.current = null;
     }
-  };
+  }, []);
 
-  const playClickSound = (ctx) => {
+  const playClickSound = useCallback((ctx) => {
     dawEngine.playClickSound(ctx);
-  };
+  }, []);
 
-  const stopPlayback = () => {
-    if (countInTimerRef.current) {
-      clearInterval(countInTimerRef.current);
-      countInTimerRef.current = null;
-    }
-    setCountInRemaining(0);
-    setIsRecording(false);
-    setIsPlaying(false);
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
-    }
-    if (metronomeTimerRef.current) {
-      clearInterval(metronomeTimerRef.current);
-      metronomeTimerRef.current = null;
-    }
-    dawEngine.stopAll();
-    activeSourcesRef.current.forEach((source) => {
-      try {
-        source.stop();
-      } catch (e) {}
-    });
-    activeSourcesRef.current = [];
-  };
+  const startAudioPlayback = useCallback(
+    (ctx, startPx) => {
+      activeSourcesRef.current.forEach((source) => {
+        try {
+          source.stop();
+        } catch {
+          // Ignore stopped sources
+        }
+      });
+      activeSourcesRef.current = [];
 
-  const startAudioPlayback = (ctx, startPx) => {
-    activeSourcesRef.current.forEach((source) => {
-      try {
-        source.stop();
-      } catch (e) {}
-    });
-    activeSourcesRef.current = [];
-
-    const pxPerSec = zoom * (bpm / 60);
-    const startTime = ctx.currentTime - startPx / pxPerSec;
-
-    if (metronomeActiveRef.current) {
-      const intervalMs = (60 / bpmRef.current) * 1000;
-      playClickSound(ctx);
-      metronomeTimerRef.current = setInterval(() => {
-        if (isPlayingRef.current) playClickSound(ctx);
-      }, intervalMs);
-    }
-
-    dawEngine.schedulePlayback({
-      ctx,
-      tracks: tracksRef.current,
-      startPx,
-      zoom,
-      bpm,
-      isPlayingRef,
-    });
-
-    return startTime;
-  };
-
-  const beginPlaybackFromPx = async (startPx, recording = false) => {
-    stopPreviewAudio();
-    const ctx = getAudioContext();
-    if (ctx.state === 'suspended') await ctx.resume();
-
-    setIsPlaying(true);
-    setIsRecording(recording);
-    setPlayheadPosition(startPx);
-    playStartPositionRef.current = startPx;
-
-    const pxPerSec = zoom * (bpm / 60);
-    let currentStartTime = startAudioPlayback(ctx, startPx);
-
-    const updatePlayhead = () => {
-      if (!isPlayingRef.current) return;
-
-      const elapsed = ctx.currentTime - currentStartTime;
-      const currentPx = elapsed * pxPerSec;
-
-      const loopStartPx = Math.max(0, loopStartBeatsRef.current) * zoom;
-      const loopEndPx =
-        Math.max(loopStartBeatsRef.current + 1, loopEndBeatsRef.current) * zoom;
-
-      if (loopEnabledRef.current && currentPx >= loopEndPx) {
-        setPlayheadPosition(loopStartPx);
-        currentStartTime = startAudioPlayback(ctx, loopStartPx);
-        animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-        return;
+      if (metronomeTimerRef.current) {
+        clearInterval(metronomeTimerRef.current);
+        metronomeTimerRef.current = null;
       }
 
-      let maxTimelineEnd = 3000;
-      tracksRef.current.forEach((t) => {
-        t.clips.forEach((c) => {
-          const cEnd = c.start + c.width;
-          if (cEnd > maxTimelineEnd) maxTimelineEnd = cEnd;
-        });
+      const pxPerSec = zoom * (bpm / 60);
+      const startTime = ctx.currentTime - startPx / pxPerSec;
+
+      if (metronomeActiveRef.current) {
+        const intervalMs = (60 / bpmRef.current) * 1000;
+        playClickSound(ctx);
+        metronomeTimerRef.current = setInterval(() => {
+          if (isPlayingRef.current) playClickSound(ctx);
+        }, intervalMs);
+      }
+
+      dawEngine.schedulePlayback({
+        ctx,
+        tracks: tracksRef.current,
+        startPx,
+        zoom,
+        bpm,
+        isPlayingRef,
       });
 
-      if (!loopEnabledRef.current && currentPx >= maxTimelineEnd) {
-        stopPlayback();
-        setPlayheadPosition(playStartPositionRef.current);
-        return;
-      }
+      return startTime;
+    },
+    [bpm, playClickSound, zoom]
+  );
 
-      setPlayheadPosition(currentPx);
+  const beginPlaybackFromPx = useCallback(
+    async (startPx, recording = false) => {
+      stopPreviewAudio();
+      const ctx = getAudioContext();
+      if (ctx.state === 'suspended') await ctx.resume();
+
+      setIsPlaying(true);
+      setIsRecording(recording);
+      setPlayheadPosition(startPx);
+      playStartPositionRef.current = startPx;
+
+      const pxPerSec = zoom * (bpm / 60);
+      let currentStartTime = startAudioPlayback(ctx, startPx);
+
+      const updatePlayhead = () => {
+        if (!isPlayingRef.current) return;
+
+        const elapsed = ctx.currentTime - currentStartTime;
+        const currentPx = elapsed * pxPerSec;
+
+        const loopStartPx = Math.max(0, loopStartBeatsRef.current) * zoom;
+        const loopEndPx =
+          Math.max(loopStartBeatsRef.current + 1, loopEndBeatsRef.current) * zoom;
+
+        if (loopEnabledRef.current && currentPx >= loopEndPx) {
+          setPlayheadPosition(loopStartPx);
+          currentStartTime = startAudioPlayback(ctx, loopStartPx);
+          animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+          return;
+        }
+
+        let maxTimelineEnd = 3000;
+        tracksRef.current.forEach((t) => {
+          t.clips.forEach((c) => {
+            const cEnd = c.start + c.width;
+            if (cEnd > maxTimelineEnd) maxTimelineEnd = cEnd;
+          });
+        });
+
+        if (!loopEnabledRef.current && currentPx >= maxTimelineEnd) {
+          stopPlayback();
+          setPlayheadPosition(playStartPositionRef.current);
+          return;
+        }
+
+        setPlayheadPosition(currentPx);
+        animationFrameRef.current = requestAnimationFrame(updatePlayhead);
+      };
+
       animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-    };
+    },
+    [bpm, getAudioContext, startAudioPlayback, stopPlayback, stopPreviewAudio, zoom]
+  );
 
-    animationFrameRef.current = requestAnimationFrame(updatePlayhead);
-  };
-
-  const handlePlay = async () => {
+  const handlePlay = useCallback(async () => {
     if (isPlayingRef.current || countInRemaining > 0) {
       stopPlayback();
-      setPlayheadPosition(playStartPositionRef.current);
       return;
     }
     await beginPlaybackFromPx(playheadPosition, false);
-  };
+  }, [beginPlaybackFromPx, countInRemaining, playheadPosition, stopPlayback]);
 
   const handleRecordWithCountIn = async () => {
     if (countInTimerRef.current) {
@@ -1524,7 +1283,7 @@ export const DawLayout = () => {
 
     setTracks((prevTracks) =>
       prevTracks.map((t) =>
-        t.id === 2 || t.name.toLowerCase().includes('synth')
+        t.type === 'synth' || t.id === 2 || t.name.toLowerCase().includes('synth')
           ? { ...t, clips: [...t.clips, demoClip] }
           : t
       )
@@ -1548,7 +1307,9 @@ export const DawLayout = () => {
 
     setTracks((prevTracks) =>
       prevTracks.map((t, idx) =>
-        t.id === 1 || idx === 0 ? { ...t, clips: [...t.clips, newClip] } : t
+        t.type === 'drums' || t.id === 1 || idx === 0
+          ? { ...t, clips: [...t.clips, newClip] }
+          : t
       )
     );
     setSelectedClipId(newClip.id);
@@ -1581,7 +1342,7 @@ export const DawLayout = () => {
           if (parsed.tracks) setTracks(normalizeRestoredTracks(parsed.tracks) || []);
           setHasUnsavedChanges(false);
           setIsFileMenuOpen(false);
-        } catch (err) {
+        } catch {
           showNotice(
             'Error al cargar proyecto',
             'El archivo seleccionado no tiene un formato JSON válido de Bellaudio.'
@@ -1686,6 +1447,7 @@ export const DawLayout = () => {
     zoom,
     tracks,
     playheadPosition,
+    handlePlay,
     handleUndo,
     handleRedo,
     handleSaveProject,
@@ -1747,7 +1509,6 @@ export const DawLayout = () => {
       }));
 
     const virtualFolder = { name: detectedName, items: audioItems };
-    setRootHandle(virtualFolder);
     setFolderName(detectedName);
     setFolderHistory([virtualFolder]);
     await loadFolderContents(virtualFolder);
@@ -1758,7 +1519,6 @@ export const DawLayout = () => {
     try {
       if (!isTauriRuntime() && typeof window.showDirectoryPicker === 'function') {
         const dirHandle = await window.showDirectoryPicker();
-        setRootHandle(dirHandle);
         setFolderName(dirHandle.name);
         setFolderHistory([dirHandle]);
         await loadFolderContents(dirHandle);
@@ -1805,7 +1565,9 @@ export const DawLayout = () => {
 
       previewAudioRef.current = source;
       setActiveSample(fileItem);
-    } catch (err) {}
+    } catch {
+      // Ignore sample decode errors during preview
+    }
   };
 
   const trackColors = [
@@ -1878,7 +1640,7 @@ export const DawLayout = () => {
       const buffer = await ctx.decodeAudioData(arrayBuffer);
       const durationInBeats = buffer.duration * (bpm / 60);
       return { width: durationInBeats * zoom, buffer };
-    } catch (e) {
+    } catch {
       return { width: zoom * 4, buffer: null };
     }
   };
@@ -1897,35 +1659,40 @@ export const DawLayout = () => {
     );
     const endPosition = startPosition + clipWidth;
 
-    setTracks((prevTracks) => {
-      const targetTrack = prevTracks.find((t) => t.id === trackId);
-      const isOccupied = targetTrack.clips.some(
-        (clip) => startPosition < clip.start + clip.width && endPosition > clip.start
-      );
-      if (isOccupied) {
-        draggedItemRef.current = null;
-        return prevTracks;
-      }
-
-      pushHistory();
-      const newClip = {
-        id: Date.now(),
-        name: droppedItem.name,
-        fileHandle: droppedItem.handle,
-        audioBuffer: clipBuffer,
-        missingAudio: false,
-        start: startPosition,
-        width: clipWidth,
-        clipOffset: 0,
-        notes: [],
-      };
-
-      setSelectedClipId(newClip.id);
+    const targetTrack = tracksRef.current.find((t) => t.id === trackId);
+    if (!targetTrack) {
       draggedItemRef.current = null;
-      return prevTracks.map((t) =>
+      return;
+    }
+
+    const isOccupied = (targetTrack.clips || []).some(
+      (clip) => startPosition < clip.start + clip.width && endPosition > clip.start
+    );
+    if (isOccupied) {
+      draggedItemRef.current = null;
+      return;
+    }
+
+    const newClip = {
+      id: createClipId(),
+      name: droppedItem.name,
+      fileHandle: droppedItem.handle,
+      audioBuffer: clipBuffer,
+      missingAudio: false,
+      start: startPosition,
+      width: clipWidth,
+      clipOffset: 0,
+      notes: [],
+    };
+
+    pushHistory();
+    setTracks((prevTracks) =>
+      prevTracks.map((t) =>
         t.id === trackId ? { ...t, clips: [...t.clips, newClip] } : t
-      );
-    });
+      )
+    );
+    setSelectedClipId(newClip.id);
+    draggedItemRef.current = null;
   };
 
   const displayedItems = folderItems.filter((item) =>
@@ -2528,7 +2295,7 @@ export const DawLayout = () => {
 
           <div className="timeline-grid" style={{ gridAutoRows: `${trackHeight}px` }}>
             {tracks.map((track) => (
-              <React.Fragment key={track.id}>
+              <Fragment key={track.id}>
                 <div
                   className="track-header"
                   style={{
@@ -2736,7 +2503,7 @@ export const DawLayout = () => {
                     </div>
                   ))}
                 </div>
-              </React.Fragment>
+              </Fragment>
             ))}
           </div>
         </section>
@@ -2883,6 +2650,7 @@ export const DawLayout = () => {
               <DrumRack
                 audioFiles={folderItems.filter((i) => i.kind === 'file').map((f) => f.handle)}
                 getAudioContext={getAudioContext}
+                bpm={bpm}
                 zoom={zoom}
                 onSendDrumPattern={handleSendDrumPattern}
               />
@@ -2919,30 +2687,39 @@ export const DawLayout = () => {
                     playStartPositionRef.current = newPos;
                   }}
                   onExportMidiClip={(midiClip) => {
+                    const targetTrack =
+                      tracksRef.current.find(
+                        (t) =>
+                          t.type === 'synth' ||
+                          t.id === 2 ||
+                          t.name.toLowerCase().includes('synth')
+                      ) || tracksRef.current[0];
+                    if (!targetTrack) return;
+
+                    const newClip = {
+                      id: Date.now(),
+                      name: midiClip.name,
+                      start: midiClip.start,
+                      width: midiClip.width,
+                      notes: midiClip.notes,
+                      audioBuffer: null,
+                    };
+
                     pushHistory();
                     setTracks((prevTracks) =>
-                      prevTracks.map((t) => {
-                        if (t.id === 2 || t.name.toLowerCase().includes('synth')) {
-                          const newClip = {
-                            id: Date.now(),
-                            name: midiClip.name,
-                            start: midiClip.start,
-                            width: midiClip.width,
-                            notes: midiClip.notes,
-                            audioBuffer: null,
-                          };
-                          setSelectedClipId(newClip.id);
-                          return {
-                            ...t,
-                            clips: [
-                              ...t.clips.filter((c) => c.name !== midiClip.name),
-                              newClip,
-                            ],
-                          };
-                        }
-                        return t;
-                      })
+                      prevTracks.map((t) =>
+                        t.id === targetTrack.id
+                          ? {
+                              ...t,
+                              clips: [
+                                ...t.clips.filter((c) => c.name !== midiClip.name),
+                                newClip,
+                              ],
+                            }
+                          : t
+                      )
                     );
+                    setSelectedClipId(newClip.id);
                   }}
                 />
               </div>
@@ -2953,6 +2730,7 @@ export const DawLayout = () => {
                 tracks={tracks}
                 onUpdateTrack={updateTrack}
                 analysersRef={analysersRef}
+                isPlaying={isPlaying}
               />
             )}
           </div>
@@ -2960,292 +2738,28 @@ export const DawLayout = () => {
       </footer>
 
       {isSettingsOpen && (
-        <div style={modalBackdropStyle} onClick={() => setIsSettingsOpen(false)}>
-          <div
-            style={{
-              ...modalCardStyle,
-              border: '1px solid var(--accent-light)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, color: 'var(--accent-light)' }}>
-                Ajustes de Bellaudio ({runtimeMode})
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsSettingsOpen(false)}
-                style={closeModalBtnStyle}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '14px' }}>
-              <div>
-                <label style={modalLabelStyle}>
-                  Dispositivo de Salida de Audio (Altavoces / Cascos)
-                </label>
-                <select
-                  value={selectedOutputId}
-                  onChange={(e) => handleSelectAudioOutput(e.target.value)}
-                  style={modalSelectStyle}
-                >
-                  <option value="default">Salida predeterminada del sistema</option>
-                  {audioOutputs.map((dev, idx) => (
-                    <option key={dev.deviceId || idx} value={dev.deviceId}>
-                      {dev.label || `Salida de audio ${idx + 1}`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={modalLabelStyle}>
-                  Dispositivo de Entrada de Audio (Micrófono / Interfaz)
-                </label>
-                <select
-                  value={selectedInputId}
-                  onChange={(e) => handleSelectAudioInput(e.target.value)}
-                  style={modalSelectStyle}
-                >
-                  <option value="default">Entrada predeterminada del sistema</option>
-                  {audioInputs.map((dev, idx) => (
-                    <option key={dev.deviceId || idx} value={dev.deviceId}>
-                      {dev.label || `Entrada de audio ${idx + 1}`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={modalLabelStyle}>Tema Visual Completo del DAW (Guardado automático)</label>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                  {DAW_THEMES.map((theme) => (
-                    <button
-                      key={theme.id}
-                      type="button"
-                      onClick={() => setActiveThemeId(theme.id)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '8px 10px',
-                        borderRadius: '8px',
-                        border:
-                          activeThemeId === theme.id
-                            ? `2px solid ${theme.vars['--accent-light']}`
-                            : `1px solid ${theme.vars['--border-color']}`,
-                        background: theme.vars['--bg-panel'],
-                        color: theme.vars['--text-primary'],
-                        cursor: 'pointer',
-                        fontSize: '12px',
-                        fontWeight: activeThemeId === theme.id ? 'bold' : 'normal',
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: '14px',
-                          height: '14px',
-                          borderRadius: '50%',
-                          background: theme.vars['--accent-primary'],
-                          border: `2px solid ${theme.vars['--accent-light']}`,
-                          flexShrink: 0,
-                        }}
-                      />
-                      <span>{theme.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {audioDeviceStatus && (
-                <div style={{ fontSize: '11px', color: 'var(--accent-light)' }}>
-                  {audioDeviceStatus}
-                </div>
-              )}
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px' }}>
-                <button
-                  type="button"
-                  onClick={refreshAudioDevices}
-                  style={{
-                    background: 'var(--bg-card)',
-                    color: 'var(--text-primary)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '6px',
-                    padding: '6px 12px',
-                    cursor: 'pointer',
-                    fontSize: '12px',
-                  }}
-                >
-                  Detectar dispositivos
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsSettingsOpen(false)}
-                  style={{
-                    background: 'var(--accent-primary)',
-                    color: '#ffffff',
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '6px 16px',
-                    cursor: 'pointer',
-                    fontSize: '12px',
-                    fontWeight: 'bold',
-                  }}
-                >
-                  Listo
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <SettingsModal
+          runtimeMode={runtimeMode}
+          selectedOutputId={selectedOutputId}
+          audioOutputs={audioOutputs}
+          onSelectOutput={handleSelectAudioOutput}
+          selectedInputId={selectedInputId}
+          audioInputs={audioInputs}
+          onSelectInput={handleSelectAudioInput}
+          activeThemeId={activeThemeId}
+          onSelectTheme={setActiveThemeId}
+          audioDeviceStatus={audioDeviceStatus}
+          onRefreshDevices={refreshAudioDevices}
+          onClose={() => setIsSettingsOpen(false)}
+        />
       )}
 
       {isShortcutsOpen && (
-        <div style={modalBackdropStyle} onClick={() => setIsShortcutsOpen(false)}>
-          <div
-            style={{
-              ...modalCardStyle,
-              border: '1px solid var(--accent-light)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, color: 'var(--accent-light)' }}>
-                Atajos de Teclado
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsShortcutsOpen(false)}
-                style={closeModalBtnStyle}
-              >
-                ✕
-              </button>
-            </div>
-            <ul
-              style={{
-                margin: '12px 0 0',
-                paddingLeft: '18px',
-                fontSize: '12px',
-                lineHeight: '1.8',
-              }}
-            >
-              <li>
-                <strong>Espacio:</strong> Play / Pause
-              </li>
-              <li>
-                <strong>Ctrl + S:</strong> Guardar proyecto (.json)
-              </li>
-              <li>
-                <strong>Ctrl + Z / Ctrl + Y:</strong> Deshacer / Rehacer
-              </li>
-              <li>
-                <strong>Ctrl + D:</strong> Duplicar clip seleccionado
-              </li>
-              <li>
-                <strong>Ctrl + B:</strong> Dividir clip en el cursor
-              </li>
-              <li>
-                <strong>Supr / Backspace:</strong> Eliminar clip seleccionado
-              </li>
-              <li>
-                <strong>Ctrl + Rueda ratón:</strong> Zoom horizontal
-              </li>
-              <li>
-                <strong>Alt + Rueda ratón:</strong> Zoom vertical de pistas
-              </li>
-            </ul>
-          </div>
-        </div>
+        <ShortcutsModal onClose={() => setIsShortcutsOpen(false)} />
       )}
 
       {dialogModal && (
-        <div style={modalBackdropStyle} onClick={() => setDialogModal(null)}>
-          <div
-            style={{
-              ...modalCardStyle,
-              width: '400px',
-              border: '1px solid var(--accent-light)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ margin: 0, color: 'var(--accent-light)', fontSize: '15px' }}>
-                {dialogModal.title}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setDialogModal(null)}
-                style={closeModalBtnStyle}
-              >
-                ✕
-              </button>
-            </div>
-            <p style={{ margin: '12px 0 18px', fontSize: '12.5px', lineHeight: '1.5' }}>
-              {dialogModal.message}
-            </p>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-              {dialogModal.type === 'confirm' && (
-                <button
-                  type="button"
-                  onClick={() => setDialogModal(null)}
-                  style={{
-                    background: 'var(--bg-card)',
-                    color: 'var(--text-primary)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '6px',
-                    padding: '6px 12px',
-                    cursor: 'pointer',
-                    fontSize: '12px',
-                  }}
-                >
-                  Cancelar
-                </button>
-              )}
-              {dialogModal.secondaryLabel && (
-                <button
-                  type="button"
-                  onClick={dialogModal.onSecondary}
-                  style={{
-                    background: 'var(--bg-card-hover)',
-                    color: 'var(--text-primary)',
-                    border: '1px solid var(--border-color)',
-                    borderRadius: '6px',
-                    padding: '6px 12px',
-                    cursor: 'pointer',
-                    fontSize: '12px',
-                  }}
-                >
-                  {dialogModal.secondaryLabel}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  if (dialogModal.onConfirm) {
-                    dialogModal.onConfirm();
-                  } else {
-                    setDialogModal(null);
-                  }
-                }}
-                style={{
-                  background: 'var(--accent-primary)',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: '6px',
-                  padding: '6px 14px',
-                  cursor: 'pointer',
-                  fontSize: '12px',
-                  fontWeight: 'bold',
-                }}
-              >
-                {dialogModal.confirmLabel || 'Entendido'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <DialogModal dialog={dialogModal} onClose={() => setDialogModal(null)} />
       )}
     </div>
   );
@@ -3280,50 +2794,4 @@ const tinySecBtnStyle = {
   borderRadius: '2px',
   padding: '0 4px',
   cursor: 'pointer',
-};
-
-const modalBackdropStyle = {
-  position: 'fixed',
-  inset: 0,
-  background: 'rgba(6, 4, 15, 0.72)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  zIndex: 200,
-};
-
-const modalCardStyle = {
-  width: '440px',
-  maxWidth: '92vw',
-  background: 'var(--bg-panel)',
-  borderRadius: '12px',
-  padding: '18px 20px',
-  color: 'var(--text-primary)',
-  boxShadow: '0 20px 50px rgba(0,0,0,0.65)',
-};
-
-const closeModalBtnStyle = {
-  background: 'transparent',
-  color: 'var(--text-secondary)',
-  border: 'none',
-  fontSize: '16px',
-  cursor: 'pointer',
-};
-
-const modalLabelStyle = {
-  display: 'block',
-  fontSize: '12px',
-  fontWeight: 'bold',
-  marginBottom: '6px',
-  color: 'var(--text-primary)',
-};
-
-const modalSelectStyle = {
-  width: '100%',
-  background: 'var(--bg-input)',
-  color: 'var(--text-primary)',
-  border: '1px solid var(--border-color)',
-  borderRadius: '6px',
-  padding: '7px 10px',
-  fontSize: '12px',
 };

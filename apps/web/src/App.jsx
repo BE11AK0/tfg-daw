@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { DawLayout } from './components/DawLayout';
 import { IntroSplash } from './components/IntroSplash';
 

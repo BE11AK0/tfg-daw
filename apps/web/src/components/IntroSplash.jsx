@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import './IntroSplash.css';
 import logoImg from '../assets/logo.png';
 
@@ -6,8 +6,9 @@ export const IntroSplash = ({ onFinish }) => {
   const [isVisible, setIsVisible] = useState(true);
 
   useEffect(() => {
+    let ctx = null;
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
@@ -23,7 +24,7 @@ export const IntroSplash = ({ onFinish }) => {
 
       osc.start();
       osc.stop(ctx.currentTime + 0.6);
-    } catch (e) {
+    } catch {
       console.log('Audio bloqueado hasta interacción');
     }
 
@@ -32,7 +33,12 @@ export const IntroSplash = ({ onFinish }) => {
       if (onFinish) onFinish();
     }, 1800);
 
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (ctx && typeof ctx.close === 'function' && ctx.state !== 'closed') {
+        ctx.close().catch(() => {});
+      }
+    };
   }, [onFinish]);
 
   if (!isVisible) return null;
@@ -43,8 +49,8 @@ export const IntroSplash = ({ onFinish }) => {
         <div className="intro-icon-wrapper">
           <img src={logoImg} alt="Logo TFG DAW" className="intro-logo-img" />
         </div>
-        <h1 className="intro-title">TFG DAW Studio</h1>
-        <p className="intro-subtitle">Powered by EL MIO</p>
+        <h1 className="intro-title">Bellaudio</h1>
+        <p className="intro-subtitle">Estudio de Producción Musical</p>
       </div>
     </div>
   );

@@ -70,9 +70,41 @@ class BellAudioEngine {
     this.ctx = null;
     this.masterGain = null;
     this.sampleBuffers = new Map();
-    this.activeNodes = [];
+    this.activeNodes = new Set();
+    this.activeChains = [];
     this.analysersRef = {};
     this.noiseBufferCache = new WeakMap();
+    this.reverbBufferCache = new WeakMap();
+  }
+
+  setPadSampleBuffer(padId, audioBuffer) {
+    const safePadId = Math.max(0, Math.min(7, Math.round(Number(padId) || 0)));
+    if (audioBuffer) {
+      this.sampleBuffers.set(`pad-${safePadId}`, audioBuffer);
+    } else {
+      this.sampleBuffers.delete(`pad-${safePadId}`);
+    }
+  }
+
+  _trackNode(node) {
+    if (!node) return;
+    this.activeNodes.add(node);
+    if ('onended' in node) {
+      node.onended = () => {
+        this.activeNodes.delete(node);
+        try {
+          node.disconnect();
+        } catch {
+          // Node may already be disconnected
+        }
+      };
+    }
+  }
+
+  _isDrumTrack(track) {
+    if (track?.type === 'drums') return true;
+    if (track?.type === 'synth' || track?.type === 'audio') return false;
+    return track?.id === 1 || String(track?.name || '').toLowerCase().includes('drum');
   }
 
   getAnalysersRef() {
@@ -85,6 +117,8 @@ class BellAudioEngine {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
+    }
+    if (!this.masterGain) {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 0.85;
       this.masterGain.connect(this.ctx.destination);
@@ -207,7 +241,8 @@ class BellAudioEngine {
     tineOsc.stop(stopAt);
 
     if (registerNodes) {
-      this.activeNodes.push(bodyOsc, tineOsc);
+      this._trackNode(bodyOsc);
+      this._trackNode(tineOsc);
     }
   }
 
@@ -218,7 +253,7 @@ class BellAudioEngine {
   ) {
     const noiseBuf = this._getNoiseBuffer(ctx, 1.0);
     const pushNode = (node) => {
-      if (registerNodes) this.activeNodes.push(node);
+      if (registerNodes) this._trackNode(node);
     };
 
     // 0: Kick cálido con pegada y sub grave limpio
@@ -456,7 +491,7 @@ class BellAudioEngine {
       destination = null,
     } = {}
   ) {
-    const ctx = this.ensureContext();
+    const ctx = destination?.context || this.ensureContext();
     const out = destination || this.masterGain;
     if (!ctx || !out) return;
 
@@ -487,13 +522,21 @@ class BellAudioEngine {
 
   playDrumPad(
     padIndex = 0,
-    { velocity = 90, trackGain = 0.85, time = null, destination = null } = {}
+    {
+      velocity = 90,
+      trackGain = 0.85,
+      time = null,
+      destination = null,
+      useDirectPadId = false,
+    } = {}
   ) {
-    const ctx = this.ensureContext();
+    const ctx = destination?.context || this.ensureContext();
     const out = destination || this.masterGain;
     if (!ctx || !out) return;
 
-    const resolvedPadId = resolveDrumPadId(padIndex);
+    const resolvedPadId = useDirectPadId
+      ? Math.max(0, Math.min(7, Math.round(Number(padIndex) || 0)))
+      : resolveDrumPadId(padIndex);
     const startTime = time ?? ctx.currentTime;
     const sample = this.sampleBuffers.get(`pad-${resolvedPadId}`);
     const level = velocityToGain(velocity) * Math.max(0, Math.min(1.2, trackGain));
@@ -506,7 +549,7 @@ class BellAudioEngine {
       src.connect(gain);
       gain.connect(out);
       src.start(startTime);
-      this.activeNodes.push(src);
+      this._trackNode(src);
       return;
     }
 
@@ -538,7 +581,7 @@ class BellAudioEngine {
 
     osc.start(startTime);
     osc.stop(startTime + 0.05);
-    this.activeNodes.push(osc);
+    this._trackNode(osc);
   }
 
   playClickSound(ctxInput) {
@@ -550,14 +593,31 @@ class BellAudioEngine {
   stopAll() {
     this.activeNodes.forEach((node) => {
       try {
+        node.onended = null;
         if (typeof node.stop === "function") node.stop();
         if (typeof node.disconnect === "function") node.disconnect();
-      } catch (e) {}
+      } catch {
+        // Ignore nodes already stopped or disconnected
+      }
     });
-    this.activeNodes = [];
+    this.activeNodes.clear();
+
+    this.activeChains.forEach((chainNodes) => {
+      chainNodes.forEach((node) => {
+        try {
+          if (typeof node.disconnect === "function") node.disconnect();
+        } catch {
+          // Ignore already disconnected chain nodes
+        }
+      });
+    });
+    this.activeChains = [];
   }
 
   _createReverbImpulse(ctx, duration = 1.6, decay = 2.4) {
+    if (this.reverbBufferCache.has(ctx)) {
+      return this.reverbBufferCache.get(ctx);
+    }
     const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
     const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
@@ -567,28 +627,41 @@ class BellAudioEngine {
         data[i] = (Math.random() * 2 - 1) * env;
       }
     }
+    this.reverbBufferCache.set(ctx, impulse);
     return impulse;
   }
 
-  _buildTrackChain(ctx, track, destinationNode, bpm = 120) {
+  _buildTrackChain(
+    ctx,
+    track,
+    destinationNode,
+    bpm = 120,
+    { totalDurationSec = 120, startOffsetSec = 0, trackChainForCleanup = false } = {}
+  ) {
+    const chainNodes = [];
     const baseVol = typeof track.volume === "number" ? track.volume : 0.8;
     const gainNode = ctx.createGain();
     gainNode.gain.value = baseVol;
+    chainNodes.push(gainNode);
 
     // Instant Sidechain: ducking rítmico por beat según track.sidechain (0..1)
     const sidechainAmount = Math.max(0, Math.min(1, Number(track.sidechain) || 0));
-    if (sidechainAmount > 0) {
+    if (sidechainAmount > 0 && baseVol > 0.0001) {
       const beatSec = 60 / Math.max(40, Math.min(240, Number(bpm) || 120));
       const now = ctx.currentTime;
       const duckDepth = sidechainAmount * 0.75;
-      for (let step = 0; step < 64; step++) {
-        const t = now + step * beatSec;
+      const phaseOffset = ((startOffsetSec % beatSec) + beatSec) % beatSec;
+      const firstBeatDelay = phaseOffset < 0.001 ? 0 : beatSec - phaseOffset;
+      const totalSteps = Math.max(16, Math.ceil((totalDurationSec + beatSec) / beatSec));
+
+      for (let step = 0; step < totalSteps; step++) {
+        const t = now + firstBeatDelay + step * beatSec;
         gainNode.gain.setValueAtTime(
-          Math.max(0.02, baseVol * (1 - duckDepth)),
+          Math.max(0.001, baseVol * (1 - duckDepth)),
           t
         );
         gainNode.gain.exponentialRampToValueAtTime(
-          Math.max(0.05, baseVol),
+          Math.max(0.001, baseVol),
           t + Math.min(0.28, beatSec * 0.65)
         );
       }
@@ -597,6 +670,7 @@ class BellAudioEngine {
     const panNode = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
     if (panNode) {
       panNode.pan.value = Math.max(-1, Math.min(1, Number(track.pan) || 0));
+      chainNodes.push(panNode);
     }
 
     const eqLow = ctx.createBiquadFilter();
@@ -617,7 +691,11 @@ class BellAudioEngine {
 
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
-    this.analysersRef[track.id] = analyser;
+    if (trackChainForCleanup) {
+      this.analysersRef[track.id] = analyser;
+    }
+
+    chainNodes.push(eqLow, eqMid, eqHigh, analyser);
 
     eqLow.connect(eqMid);
     eqMid.connect(eqHigh);
@@ -646,6 +724,7 @@ class BellAudioEngine {
       feedback.connect(delayNode);
       delayNode.connect(wetGain);
       wetGain.connect(destinationNode);
+      chainNodes.push(delayNode, feedback, wetGain);
     }
 
     // Envío de Reverb
@@ -659,6 +738,11 @@ class BellAudioEngine {
       postEqTarget.connect(convolver);
       convolver.connect(revGain);
       revGain.connect(destinationNode);
+      chainNodes.push(convolver, revGain);
+    }
+
+    if (trackChainForCleanup) {
+      this.activeChains.push(chainNodes);
     }
 
     return { input: eqLow };
@@ -672,14 +756,30 @@ class BellAudioEngine {
     const pxPerSec = zoom * (bpm / 60);
     const now = activeCtx.currentTime;
     const anySolo = tracks.some((t) => t.solo);
+    const maxEndPx = tracks.reduce(
+      (maxT, t) =>
+        Math.max(
+          maxT,
+          (t.clips || []).reduce(
+            (maxC, c) => Math.max(maxC, (c.start || 0) + (c.width || 0)),
+            0
+          )
+        ),
+      zoom * 32
+    );
+    const remainingSec = Math.max(10, (maxEndPx - startPx) / pxPerSec + 4);
+    const startOffsetSec = startPx / pxPerSec;
 
     tracks.forEach((track) => {
       if (track.muted) return;
       if (anySolo && !track.solo) return;
 
-      const { input } = this._buildTrackChain(activeCtx, track, this.masterGain, bpm);
-      const isDrumTrack =
-        track.id === 1 || String(track.name || "").toLowerCase().includes("drum");
+      const { input } = this._buildTrackChain(activeCtx, track, this.masterGain, bpm, {
+        totalDurationSec: remainingSec,
+        startOffsetSec,
+        trackChainForCleanup: true,
+      });
+      const isDrumTrack = this._isDrumTrack(track);
 
       (track.clips || []).forEach((clip) => {
         const clipStartPx = clip.start || 0;
@@ -697,12 +797,12 @@ class BellAudioEngine {
             src.start(now + delaySec, 0, maxDurSec);
           } else {
             const offsetSec = (startPx - clipStartPx) / pxPerSec;
-            const remainingSec = (clipEndPx - startPx) / pxPerSec;
-            if (offsetSec < clip.audioBuffer.duration && remainingSec > 0) {
-              src.start(now, offsetSec, remainingSec);
+            const remainingClipSec = (clipEndPx - startPx) / pxPerSec;
+            if (offsetSec < clip.audioBuffer.duration && remainingClipSec > 0) {
+              src.start(now, offsetSec, remainingClipSec);
             }
           }
-          this.activeNodes.push(src);
+          this._trackNode(src);
         }
 
         (clip.notes || []).forEach((note) => {
@@ -762,9 +862,12 @@ class BellAudioEngine {
       if (track.muted) return;
       if (anySolo && !track.solo) return;
 
-      const { input } = this._buildTrackChain(offline, track, offline.destination, bpm);
-      const isDrumTrack =
-        track.id === 1 || String(track.name || "").toLowerCase().includes("drum");
+      const { input } = this._buildTrackChain(offline, track, offline.destination, bpm, {
+        totalDurationSec: totalSec,
+        startOffsetSec: 0,
+        trackChainForCleanup: false,
+      });
+      const isDrumTrack = this._isDrumTrack(track);
 
       (track.clips || []).forEach((clip) => {
         const clipStartPx = clip.start || 0;
@@ -786,12 +889,23 @@ class BellAudioEngine {
             const resolvedPadId = resolveDrumPadId(
               note.pad ?? note.padIndex ?? note.semitone ?? 0
             );
-            this._renderDrumVoice(offline, input, {
-              padId: resolvedPadId,
-              startTime: startSec,
-              level: velGain,
-              registerNodes: false,
-            });
+            const sample = this.sampleBuffers.get(`pad-${resolvedPadId}`);
+            if (sample) {
+              const src = offline.createBufferSource();
+              const gain = offline.createGain();
+              src.buffer = sample;
+              gain.gain.value = velGain;
+              src.connect(gain);
+              gain.connect(input);
+              src.start(startSec);
+            } else {
+              this._renderDrumVoice(offline, input, {
+                padId: resolvedPadId,
+                startTime: startSec,
+                level: velGain,
+                registerNodes: false,
+              });
+            }
           } else {
             const freq =
               typeof note.semitone === "number"

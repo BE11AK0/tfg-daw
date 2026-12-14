@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState, useEffect, useCallback } from 'react';
-import { dawEngine } from '../audio/dawEngine';
+import { useMemo, useRef, useState, useEffect, useCallback } from 'react';
+import { dawEngine } from '../Audio/dawEngine';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const MIN_SEMITONE = -24; // C2
@@ -79,9 +79,9 @@ export const PianoRoll = ({
   const scrollContainerRef = useRef(null);
   const gridRef = useRef(null);
   const [localNotes, setLocalNotes] = useState([]);
-  const [stepBeats, setStepBeats] = useState(
-    typeof quantizeBeats === 'number' && quantizeBeats > 0 ? quantizeBeats : 0.25
-  );
+  const [localStepBeats, setLocalStepBeats] = useState(0.25);
+  const stepBeats =
+    typeof quantizeBeats === 'number' && quantizeBeats > 0 ? quantizeBeats : localStepBeats;
   const [scaleKey, setScaleKey] = useState('c_major');
   const [octaveOffset, setOctaveOffset] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
@@ -95,24 +95,26 @@ export const PianoRoll = ({
   const recordCursorPxRef = useRef(0);
   const notesRef = useRef([]);
   const activeHeldNotesRef = useRef({});
+  const dragHistorySavedRef = useRef(false);
   const playheadRef = useRef(playheadPosition);
-  playheadRef.current = playheadPosition;
-
   const isPlayingRef = useRef(isPlaying);
-  isPlayingRef.current = isPlaying;
-
   const isRecordingRef = useRef(isRecording);
-  isRecordingRef.current = isRecording;
 
   useEffect(() => {
-    if (typeof quantizeBeats === 'number' && quantizeBeats > 0) {
-      setStepBeats(quantizeBeats);
-    }
-  }, [quantizeBeats]);
+    playheadRef.current = playheadPosition;
+  }, [playheadPosition]);
+
+  useEffect(() => {
+    isPlayingRef.current = isPlaying;
+  }, [isPlaying]);
+
+  useEffect(() => {
+    isRecordingRef.current = isRecording;
+  }, [isRecording]);
 
   const handleStepBeatsChange = (nextBeats) => {
     const valid = Number(nextBeats) > 0 ? Number(nextBeats) : 0.25;
-    setStepBeats(valid);
+    setLocalStepBeats(valid);
     if (typeof onChangeQuantizeBeats === 'function') {
       onChangeQuantizeBeats(valid);
     }
@@ -135,13 +137,17 @@ export const PianoRoll = ({
 
   const isControlled = Array.isArray(externalNotes) && typeof onChangeNotes === 'function';
   const notes = isControlled ? externalNotes : localNotes;
-  notesRef.current = notes;
+
+  useEffect(() => {
+    notesRef.current = notes;
+  }, [notes]);
 
   const commitNotes = useCallback(
-    (updater) => {
+    (updater, options = {}) => {
       if (isControlled) {
         const next = typeof updater === 'function' ? updater(notesRef.current) : updater;
-        onChangeNotes(next);
+        notesRef.current = next;
+        onChangeNotes(next, options);
       } else {
         setLocalNotes(updater);
       }
@@ -263,15 +269,17 @@ export const PianoRoll = ({
       const rawDur = Math.max(stepPx, finalEnd - held.startPx);
       const snappedDur = Math.max(stepPx, Math.round(rawDur / stepPx) * stepPx);
 
-      commitNotes((prev) =>
-        prev.map((n) =>
-          n.id === held.id
-            ? {
-                ...n,
-                duration: Math.min(snappedDur, Math.max(stepPx, maxGridPx - n.start))
-              }
-            : n
-        )
+      commitNotes(
+        (prev) =>
+          prev.map((n) =>
+            n.id === held.id
+              ? {
+                  ...n,
+                  duration: Math.min(snappedDur, Math.max(stepPx, maxGridPx - n.start))
+                }
+              : n
+          ),
+        { skipHistory: true }
       );
     },
     [clampSemitone, pixelsPerBeat, bpm, getLiveCursorPx, stepPx, commitNotes, maxGridPx]
@@ -285,19 +293,21 @@ export const PianoRoll = ({
       const pxPerSec = Math.max(1, pixelsPerBeat * (bpm / 60));
       const now = performance.now();
 
-      commitNotes((prev) =>
-        prev.map((n) => {
-          const match = heldEntries.find(([, info]) => info.id === n.id);
-          if (!match) return n;
-          const info = match[1];
-          const elapsedSec = Math.max(0.04, (now - info.startTimeMs) / 1000);
-          const liveEnd = Math.max(playheadRef.current || 0, info.startPx + elapsedSec * pxPerSec);
-          const liveDur = Math.max(stepPx, liveEnd - info.startPx);
-          return {
-            ...n,
-            duration: Math.min(liveDur, Math.max(stepPx, maxGridPx - n.start))
-          };
-        })
+      commitNotes(
+        (prev) =>
+          prev.map((n) => {
+            const match = heldEntries.find(([, info]) => info.id === n.id);
+            if (!match) return n;
+            const info = match[1];
+            const elapsedSec = Math.max(0.04, (now - info.startTimeMs) / 1000);
+            const liveEnd = Math.max(playheadRef.current || 0, info.startPx + elapsedSec * pxPerSec);
+            const liveDur = Math.max(stepPx, liveEnd - info.startPx);
+            return {
+              ...n,
+              duration: Math.min(liveDur, Math.max(stepPx, maxGridPx - n.start))
+            };
+          }),
+        { skipHistory: true }
       );
     }, 30);
 
@@ -498,17 +508,24 @@ export const PianoRoll = ({
 
   useEffect(() => {
     if (!dragState) return;
+    dragHistorySavedRef.current = dragState.mode === 'create-stretch';
 
     const handleMouseMove = (e) => {
       const dx = e.clientX - dragState.startX;
       const dy = e.clientY - dragState.startY;
       const deltaRows = Math.round(dy / rowHeight);
+      const shouldSkipHistory = dragHistorySavedRef.current;
+      if (!dragHistorySavedRef.current) {
+        dragHistorySavedRef.current = true;
+      }
 
       if (dragState.mode === 'velocity') {
         const deltaVel = Math.round(-dy * 0.8);
         const nextVel = Math.max(5, Math.min(100, dragState.initialVelocity + deltaVel));
-        commitNotes((prev) =>
-          prev.map((n) => (n.id === dragState.noteId ? { ...n, velocity: nextVel } : n))
+        commitNotes(
+          (prev) =>
+            prev.map((n) => (n.id === dragState.noteId ? { ...n, velocity: nextVel } : n)),
+          { skipHistory: shouldSkipHistory }
         );
         return;
       }
@@ -517,35 +534,40 @@ export const PianoRoll = ({
         const nextStart = snapPx(dragState.initialStart + dx);
         const nextSemitone = clampSemitone(dragState.initialSemitone - deltaRows);
 
-        commitNotes((prev) =>
-          prev.map((n) =>
-            n.id === dragState.noteId
-              ? {
-                  ...n,
-                  start: Math.min(nextStart, Math.max(0, maxGridPx - n.duration)),
-                  semitone: nextSemitone
-                }
-              : n
-          )
+        commitNotes(
+          (prev) =>
+            prev.map((n) =>
+              n.id === dragState.noteId
+                ? {
+                    ...n,
+                    start: Math.min(nextStart, Math.max(0, maxGridPx - n.duration)),
+                    semitone: nextSemitone
+                  }
+                : n
+            ),
+          { skipHistory: shouldSkipHistory }
         );
       } else if (dragState.mode === 'resize' || dragState.mode === 'create-stretch') {
         const rawDur = dragState.initialDuration + dx;
         const snappedDur = Math.max(stepPx, Math.round(rawDur / stepPx) * stepPx);
 
-        commitNotes((prev) =>
-          prev.map((n) =>
-            n.id === dragState.noteId
-              ? {
-                  ...n,
-                  duration: Math.min(snappedDur, Math.max(stepPx, maxGridPx - n.start))
-                }
-              : n
-          )
+        commitNotes(
+          (prev) =>
+            prev.map((n) =>
+              n.id === dragState.noteId
+                ? {
+                    ...n,
+                    duration: Math.min(snappedDur, Math.max(stepPx, maxGridPx - n.start))
+                  }
+                : n
+            ),
+          { skipHistory: shouldSkipHistory }
         );
       }
     };
 
     const handleMouseUp = () => {
+      dragHistorySavedRef.current = false;
       setDragState(null);
     };
 
